@@ -27,6 +27,11 @@
     </Card>
   </div>
 
+  <Card title="FPS mostrados">
+    <div class="big">{#if s.frameRate?.framesPerSecond != null}{Math.round(s.frameRate.framesPerSecond)} <span class="unit">FPS</span>{:else}No disponible{/if}</div>
+    <div class="muted small">{s.frameRate?.processName ? `Proceso: ${s.frameRate.processName}` : txt(s.frameRate?.status)}</div>
+  </Card>
+
   <Card title="Estado">
     <Kv rows={[{ k: "Estado", v: txt(s.gpu.note || (s.gpu.available ? "Sensores GPU disponibles arriba." : "Sin GPU detectable.")) }]} />
   </Card>

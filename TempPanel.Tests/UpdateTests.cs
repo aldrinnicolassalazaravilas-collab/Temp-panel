@@ -81,13 +81,10 @@ public sealed class UpdateServiceTests
     }
 
     [Fact]
-    public void StartupTask_Args_Use_Highest_RunLevel()
+    public void Startup_Run_Value_Quotes_Executable_Path()
     {
-        string args = TempPanel.Services.StartupManager.BuildCreateArgs(@"C:\App\TempPanel.exe");
-        Assert.Contains("/SC ONLOGON", args);
-        Assert.Contains("/RL HIGHEST", args);
-        Assert.Contains("TempPanel", args);
-        Assert.Contains(@"C:\App\TempPanel.exe", args);
+        string value = TempPanel.Services.StartupManager.BuildRunValue(@"C:\Program Files\TempPanel\TempPanel.exe");
+        Assert.Equal(@"""C:\Program Files\TempPanel\TempPanel.exe""", value);
         Assert.Equal("/Delete /TN \"TempPanel\" /F", TempPanel.Services.StartupManager.BuildDeleteArgs());
     }
 

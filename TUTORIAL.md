@@ -1,9 +1,12 @@
 # Tutorial TempPanel — por qué no sale la temperatura y cómo solucionarlo
 
-> **Novedades v3.0.0**: atajo global **Ctrl+Alt+T** para mostrar/ocultar la app,
+> **Novedades v3.1.0**: mini ventana configurable (dato principal + hasta 4
+> secundarios), aviso al desconectar el cargador y de batería baja, corrección
+> de la pantalla negra intermitente (sin suspender WebView2, con latido y
+> recuperación) e interfaz refinada. **v3.0.0**: atajo global **Ctrl+Alt+T**,
 > Snap Layouts en Windows 11, distintivo y progreso de carga en la barra de
 > tareas, accesos directos en la bandeja, tema/acento/alto contraste del sistema
-> y rendimiento adaptativo (3-5 s y motor suspendido cuando no miras la app).
+> y rendimiento adaptativo (3-5 s y interfaz en pausa cuando no miras la app).
 > Nada de esto cambia los requisitos de las temperaturas: siguen necesitando
 > permisos de administrador y el driver **PawnIO**.
 

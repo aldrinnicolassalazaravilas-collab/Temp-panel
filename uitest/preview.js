@@ -18,6 +18,7 @@ const html = fs.readFileSync(path.join(feDir, "index.html"), "utf8");
 const samplesPath = path.join(process.env.TEMP, "temppanel-preview-samples.json");
 const selftestPath = path.join(process.env.TEMP, "temppanel-selftest.json");
 const demo = process.argv.includes("--demo-series");
+const pageArg = (process.argv.find((a) => a.startsWith("--page=")) || "").split("=")[1] || "";
 
 function camel(o) {
   if (Array.isArray(o)) return o.map(camel);
@@ -103,9 +104,11 @@ const runtime = `<script>
     "linear-gradient(135deg, #101828 0%, #1b2437 40%, #0b1220 100%) fixed}";
   document.head.appendChild(wall);
 
-  var cfg = { refreshMs: 1000, glass: true, version: "3.0.0", firstRun: false, unit: "C",
+  var cfg = { refreshMs: 1000, glass: true, version: "3.1.0", firstRun: false, unit: "C",
     cpuWarnTemp: 85, cpuCritTemp: 95, gpuWarnTemp: 80, gpuCritTemp: 90,
-    miniSeries: "cpu,temp,bat,ram,gpu", miniExpanded: true, preferredCpuSensor: "auto",
+    miniSeries: "cpu,temp,bat,ram,gpu", miniPrimary: "cpu_temp", miniSecondary: "cpu_load,battery",
+    batteryUnplug: true, batteryLow: true, batteryLowPct: 20,
+    miniExpanded: true, preferredCpuSensor: "auto",
     batteryEnabled: true, batteryThreshold: 80, batteryRearm: 75, batterySound: true,
     batteryMode: "popup", batteryFull: true, startMinimized: false, startWithWindows: false,
     adaptivePerf: true, hotkeyEnabled: true, taskbarBadge: true, effectiveMs: 1000, perf: "normal",
@@ -113,23 +116,35 @@ const runtime = `<script>
           highContrast: false, powerSaver: false, hotkey: true, glass: true } };
   var samples = ${JSON.stringify(samples)};
   var i = 0;
+  var step = samples.length > 5 ? 8 : 900;
   function tick() {
     window.__previewSend("config", cfg);
     if (samples.length) {
       window.__previewSend("snapshot", samples[Math.min(i, samples.length - 1)]);
       i++;
-      if (i <= samples.length) { setTimeout(tick, 900); return; }
+      if (i <= samples.length) { setTimeout(tick, step); return; }
     }
     setTimeout(function () { if (samples.length) window.__previewSend("snapshot", samples[samples.length - 1]); }, 2000);
   }
   setTimeout(tick, 60);
 
+  var page = ${JSON.stringify(pageArg)};
+  if (page) {
+    setTimeout(function () {
+      var btn = document.querySelector('[data-page="' + page + '"]');
+      if (btn) btn.click();
+    }, 1600);
+  }
+
   var note = document.createElement("div");
   note.style.cssText = "position:fixed;left:14px;bottom:12px;z-index:200;font:12px 'Segoe UI',sans-serif;" +
     "color:#cfe3ff;background:rgba(8,13,24,.86);border:1px dashed rgba(34,211,238,.55);border-radius:10px;" +
     "padding:7px 12px;max-width:62ch;line-height:1.45";
-  note.innerHTML = "<b>Vista previa</b> (no es la app instalada) · " +
-    "fuente de datos: ${source}" + ${demo ? ' + "<b>serie de ejemplo para las gráficas</b>"' : '""'};
+  note.textContent = ${JSON.stringify(
+    "Vista previa (no es la app instalada) · fuente de datos: " +
+      source +
+      (demo ? " · serie de ejemplo para las gráficas" : "")
+  )};
   document.body.appendChild(note);
 })();
 </script>`;

@@ -18,8 +18,10 @@ export const app = $state({
     refreshMs: 2000, cpuWarnTemp: 85, cpuCritTemp: 95, gpuWarnTemp: 80, gpuCritTemp: 90,
     preferredCpuSensor: "auto", unit: "C", startMinimized: false, startWithWindows: false,
     glass: false, batteryEnabled: true, batteryThreshold: 80, batteryRearm: 75, batterySound: true,
-    batteryMode: "popup", batteryFull: true, version: "3.0.0", autoCheckUpdates: false, firstRun: false,
-    miniSeries: "cpu,temp,bat,ram,gpu", miniExpanded: false,
+    batteryMode: "popup", batteryFull: true, version: "4.0.0", autoCheckUpdates: false, firstRun: false,
+    miniSeries: "cpu,temp,bat,ram,gpu", miniPrimary: "cpu_temp", miniSecondary: "cpu_load,fps",
+    miniExpanded: false,
+    batteryUnplug: true, batteryLow: true, batteryLowPct: 20,
     // v3.0.0 — integración con Windows y rendimiento adaptativo.
     adaptivePerf: true, hotkeyEnabled: true, taskbarBadge: true,
     effectiveMs: 2000, perf: "normal",
@@ -59,9 +61,11 @@ export const cmd = {
   setCpuSensor: (id) => post({ cmd: "setCpuSensor", id }),
   setThresholds: (t) => post({ cmd: "setThresholds", cpuWarn: t.cpuWarn, cpuCrit: t.cpuCrit, gpuWarn: t.gpuWarn, gpuCrit: t.gpuCrit }),
   setMiniOptions: (series, expanded) => post({ cmd: "setMiniOptions", series, expanded }),
+  setMiniLayout: (primary, secondary) => post({ cmd: "setMiniLayout", primary, secondary }),
   setBatteryAlert: (b) => post({
     cmd: "setBatteryAlert", enabled: b.enabled, threshold: b.threshold, rearm: b.rearm,
-    sound: b.sound, mode: b.mode, full: b.full
+    sound: b.sound, mode: b.mode, full: b.full,
+    unplug: b.unplug, low: b.low, lowPct: b.lowPct
   }),
   testBatteryAlert: () => post({ cmd: "testBatteryAlert" }),
   setStartMinimized: (value) => post({ cmd: "setStartMinimized", value }),
@@ -72,6 +76,8 @@ export const cmd = {
   setTaskbarBadge: (value) => post({ cmd: "setTaskbarBadge", value }),
   setAdaptivePerf: (value) => post({ cmd: "setAdaptivePerf", value }),
   health: (cls) => post({ cmd: "health", cls }),
+  reloadUi: () => post({ cmd: "reloadUi" }),
+  ping: () => post({ cmd: "ping" }),
   openWindowsSettings: (key) => post({ cmd: "openWindowsSettings", key }),
   resetSettings: () => post({ cmd: "resetSettings" }),
   openLogs: () => post({ cmd: "openLogs" }),
@@ -242,6 +248,7 @@ export function onMessageDispatch(m) {
   if (!m || !m.type) return;
   if (m.type === "config") Object.assign(app.cfg, m.data || {});
   else if (m.type === "snapshot") onSnapshot(m.data);
+  else if (m.type === "frameRate" && app.snap) app.snap.frameRate = m.data;
   else if (m.type === "hover") app.osHover = m.data?.id || "";
   else if (m.type === "navigate" && m.data?.page) setPage(m.data.page);
   else if (m.type === "updateStatus") onUpdate(m.data);
@@ -263,6 +270,10 @@ export function initBridge() {
     msgTimer = setTimeout(() => {
       app.conn = { cls: "err", text: "Sin datos: comprueba que la app esté ejecutándose con permisos suficientes." };
     }, 8000);
+    // v3.1.0 — latido: el nativo recarga la interfaz si deja de responder.
+    // Cada 5 s; el nativo solo vigila cuando la ventana está visible.
+    post({ cmd: "ping" });
+    setInterval(() => post({ cmd: "ping" }), 5000);
   }
   return ok;
 }

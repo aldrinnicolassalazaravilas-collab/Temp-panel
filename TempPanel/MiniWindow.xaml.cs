@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using TempPanel.Sensors;
+using TempPanel.Services;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
 using Point = System.Windows.Point;
@@ -13,24 +14,30 @@ using Orientation = System.Windows.Controls.Orientation;
 namespace TempPanel;
 
 /// <summary>
-/// Mini ventana siempre visible (Topmost conmutable): temperatura, carga y
-/// batería con un minigráfico suavizado. Personalizable (series conmutables,
-/// posición guardada) y ampliable (modo compacto ↔ ampliado). No roba el foco
-/// al aparecer y no se cierra al usar otras apps: arrastra desde la cabecera
-/// o el gráfico.
+/// Mini ventana siempre visible (Topmost conmutable). v3.1.0: el usuario elige
+/// el dato principal y hasta cuatro secundarios desde Configuración; el
+/// minigráfico conserva sus series conmutables. No roba el foco al aparecer y
+/// no se cierra al usar otras apps: arrastra desde la cabecera o el gráfico.
 /// </summary>
 public partial class MiniWindow : Window
 {
     private readonly AppConfig _config;
     private readonly Action _onConfigChanged;
     private readonly Action _onRestore;
+    private readonly Action _onConfigure;
     private readonly Dictionary<string, List<double?>> _series = new();
     private readonly Dictionary<string, Border> _legendChips = new();
     private readonly Dictionary<string, SolidColorBrush> _brushes = new();
+    private readonly Border[] _compactBorders;
+    private readonly TextBlock[] _compactLabels;
+    private readonly TextBlock[] _compactValues;
+    private readonly List<Border> _expandedTiles = new();
+    private readonly List<TextBlock> _expandedLabels = new();
+    private readonly List<TextBlock> _expandedValues = new();
     private double _ramTotalMb = 1;
     private const int MaxPoints = 90;
 
-    // Series disponibles: clave, etiqueta y color (coherente con la app).
+    // Series disponibles en el gráfico: clave, etiqueta y color.
     private static readonly (string Key, string Label, string Color)[] SeriesDefs =
     {
         ("cpu",  "CPU",  "#4F8CFF"),
@@ -40,16 +47,20 @@ public partial class MiniWindow : Window
         ("gpu",  "GPU",  "#F472B6"),
     };
 
-    public MiniWindow(AppConfig config, Action onConfigChanged, Action onRestore)
+    public MiniWindow(AppConfig config, Action onConfigChanged, Action onRestore, Action onConfigure)
     {
         InitializeComponent();
         _config = config;
         _onConfigChanged = onConfigChanged;
         _onRestore = onRestore;
+        _onConfigure = onConfigure;
+        _compactBorders = new[] { CompactBorder1, CompactBorder2 };
+        _compactLabels = new[] { CompactLabel1, CompactLabel2 };
+        _compactValues = new[] { CompactValue1, CompactValue2 };
         foreach (var d in SeriesDefs)
         {
             _series[d.Key] = new List<double?>();
-            _brushes[d.Key] = (SolidColorBrush)new BrushConverter().ConvertFromString(d.Color)!;
+            _brushes[d.Key] = BrushOf(d.Color);
         }
         BuildLegend();
         ApplyOptions();
@@ -58,16 +69,18 @@ public partial class MiniWindow : Window
         Closed += (_, __) => SavePosition();
     }
 
-    /// <summary>Re-aplica tamaño, series y leyenda desde la configuración.</summary>
+    /// <summary>Re-aplica tamaño, datos, series y leyenda desde la configuración.</summary>
     public void ApplyOptions()
     {
         try
         {
-            Width = _config.MiniExpanded ? 424 : 340;
-            Height = _config.MiniExpanded ? 376 : 216;
-            StatsPanel.Visibility = _config.MiniExpanded ? Visibility.Visible : Visibility.Collapsed;
+            Width = _config.MiniExpanded ? 424 : 360;
+            Height = _config.MiniExpanded ? 440 : 238;
+            CompactStats.Visibility = _config.MiniExpanded ? Visibility.Collapsed : Visibility.Visible;
+            ExpandedStats.Visibility = _config.MiniExpanded ? Visibility.Visible : Visibility.Collapsed;
             ExpandButton.Content = _config.MiniExpanded ? "⤡" : "⤢";
-            PinButton.Opacity = Topmost ? 1.0 : 0.45;
+            SyncPin();
+            if (_config.MiniExpanded) BuildExpandedStats();
             ClampToScreen();
             UpdateLegendStates();
             DrawChart();
@@ -85,30 +98,145 @@ public partial class MiniWindow : Window
         if (snap.Memory.TotalMb.HasValue && snap.Memory.TotalMb.Value > 0)
             _ramTotalMb = snap.Memory.TotalMb.Value;
 
-        TempText.Text = snap.Cpu.PackageTemp.HasValue
-            ? $"{snap.Cpu.PackageTemp.Value:0.0} °C" : "— °C";
-        TempText.Foreground = TempColor(_config.Unit, snap.Cpu.PackageTemp, _config.CpuWarnTemp, _config.CpuCritTemp);
-        SourceText.Text = snap.Cpu.PackageTempSource ?? "";
-        LoadText.Text = snap.Cpu.TotalLoad.HasValue
-            ? $"CPU {snap.Cpu.TotalLoad.Value:0.0} %" : "CPU —";
-        BatText.Text = snap.Battery.Present && snap.Battery.Percent.HasValue
-            ? $"Bat {snap.Battery.Percent.Value:0.0} % · {snap.Battery.Status}" : "Bat —";
-
-        RamText.Text = snap.Memory.PercentUsed.HasValue ? $"{snap.Memory.PercentUsed.Value:0.0} %"
-            : snap.Memory.UsedMb.HasValue ? $"{snap.Memory.UsedMb.Value / 1024.0:0.0} GB" : "—";
-        GpuText.Text = snap.Gpu.Load.HasValue ? $"{snap.Gpu.Load.Value:0.0} %"
-            : snap.Gpu.Temp.HasValue ? $"{snap.Gpu.Temp.Value:0.0} °C" : "—";
-        PwrText.Text = snap.Cpu.Power.HasValue ? $"{snap.Cpu.Power.Value:0.0} W" : "—";
-        SessText.Text = snap.Session.CpuTempMin.HasValue && snap.Session.CpuTempMax.HasValue
-            ? $"{snap.Session.CpuTempMin.Value:0.0} – {snap.Session.CpuTempMax.Value:0.0}"
-            : "—";
+        UpdatePrimary(snap);
+        UpdateCompact(snap);
+        UpdateExpanded(snap);
         DrawChart();
+    }
+
+    public void UpdateFrameRate(Snapshot snap)
+    {
+        UpdatePrimary(snap);
+        UpdateCompact(snap);
+        UpdateExpanded(snap);
+    }
+
+    private void UpdatePrimary(Snapshot snap)
+    {
+        string key = _config.MiniPrimary;
+        var info = MiniMetrics.Find(key);
+        PrimaryCaption.Text = (info?.Caption ?? "DATO").ToUpperInvariant();
+        PrimaryValue.Text = MiniMetrics.Value(key, snap, _config);
+        PrimaryUnit.Text = MiniMetrics.Unit(key, _config);
+        PrimaryValue.Foreground = BrushOf(MiniMetrics.ColorFor(key, snap, _config));
+        PrimaryNote.Text = MiniMetrics.Note(key, snap, _config);
+        PrimaryValue.FontSize = MiniMetrics.IsTime(key) || key == "session" ? 24 : 32;
+    }
+
+    private List<string> SecondaryKeys()
+    {
+        return (_config.MiniSecondary ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(k => k.ToLowerInvariant())
+            .Where(k => MiniMetrics.Find(k) != null && k != _config.MiniPrimary)
+            .Distinct(StringComparer.Ordinal)
+            .Take(4)
+            .ToList();
+    }
+
+    private void UpdateCompact(Snapshot snap)
+    {
+        var keys = SecondaryKeys();
+        for (int i = 0; i < 2; i++)
+        {
+            if (i < keys.Count)
+            {
+                string key = keys[i];
+                var info = MiniMetrics.Find(key);
+                _compactBorders[i].Visibility = Visibility.Visible;
+                _compactLabels[i].Text = info?.Label ?? "—";
+                _compactValues[i].Text = MiniMetrics.FullText(key, snap, _config);
+                _compactValues[i].Foreground = BrushOf(MiniMetrics.ColorFor(key, snap, _config));
+            }
+            else
+            {
+                _compactBorders[i].Visibility = Visibility.Collapsed;
+            }
+        }
+    }
+
+    private void BuildExpandedStats()
+    {
+        ExpandedStats.Children.Clear();
+        _expandedTiles.Clear();
+        _expandedLabels.Clear();
+        _expandedValues.Clear();
+        var keys = SecondaryKeys();
+        foreach (string key in keys)
+        {
+            var info = MiniMetrics.Find(key);
+            var value = new TextBlock
+            {
+                Text = "—",
+                Foreground = BrushOf(info?.Color ?? "#22D3EE"),
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold
+            };
+            var label = new TextBlock
+            {
+                Text = info?.Label ?? "—",
+                Foreground = BrushOf("#7189AD"),
+                FontSize = 8.5
+            };
+            var panel = new StackPanel();
+            panel.Children.Add(label);
+            panel.Children.Add(value);
+            var tile = new Border
+            {
+                Width = 92,
+                MinHeight = 40,
+                Background = BrushOf("#121F36"),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(9, 5, 9, 5),
+                Margin = new Thickness(0, 0, 6, 6),
+                Child = panel
+            };
+            ExpandedStats.Children.Add(tile);
+            _expandedTiles.Add(tile);
+            _expandedLabels.Add(label);
+            _expandedValues.Add(value);
+        }
+    }
+
+    private void UpdateExpanded(Snapshot snap)
+    {
+        if (!_config.MiniExpanded) return;
+        var keys = SecondaryKeys();
+        // Si cambió el número/orden de datos, se reconstruyen las fichas.
+        if (_expandedTiles.Count != keys.Count)
+        {
+            BuildExpandedStats();
+        }
+        for (int i = 0; i < _expandedValues.Count && i < keys.Count; i++)
+        {
+            string key = keys[i];
+            var info = MiniMetrics.Find(key);
+            _expandedLabels[i].Text = info?.Label ?? "—";
+            _expandedValues[i].Text = MiniMetrics.FullText(key, snap, _config);
+            _expandedValues[i].Foreground = BrushOf(MiniMetrics.ColorFor(key, snap, _config));
+        }
     }
 
     private static void Push(List<double?> list, double? v)
     {
         list.Add(v);
         if (list.Count > MaxPoints) list.RemoveRange(0, list.Count - MaxPoints);
+    }
+
+    private static SolidColorBrush BrushOf(string hex)
+    {
+        try
+        {
+            var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+            b.Freeze();
+            return b;
+        }
+        catch
+        {
+            var b = new SolidColorBrush(Color.FromRgb(0x22, 0xD3, 0xEE));
+            b.Freeze();
+            return b;
+        }
     }
 
     // ---------- Leyenda conmutable ----------
@@ -119,13 +247,13 @@ public partial class MiniWindow : Window
         foreach (var d in SeriesDefs)
         {
             var dot = new Ellipse { Width = 7, Height = 7, Fill = _brushes[d.Key], VerticalAlignment = VerticalAlignment.Center };
-            var text = new TextBlock { Text = d.Label, Foreground = (Brush)new BrushConverter().ConvertFromString("#9FB2D4")!, FontSize = 10, Margin = new Thickness(4, 0, 0, 0) };
+            var text = new TextBlock { Text = d.Label, Foreground = BrushOf("#9FB2D4"), FontSize = 10, Margin = new Thickness(4, 0, 0, 0) };
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(dot);
             row.Children.Add(text);
             var chip = new Border
             {
-                Background = (Brush)new BrushConverter().ConvertFromString("#141F36")!,
+                Background = BrushOf("#141F36"),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(7, 3, 8, 3),
                 Margin = new Thickness(0, 0, 5, 0),
@@ -164,8 +292,7 @@ public partial class MiniWindow : Window
         if (Chart.ActualWidth <= 0 || Chart.ActualHeight <= 0) return;
         double w = Chart.ActualWidth, h = Chart.ActualHeight;
 
-        // Rejilla sutil (3 líneas) para leer la escala sin ruido.
-        var gridBrush = new SolidColorBrush(Color.FromArgb(38, 148, 163, 184));
+        var gridBrush = new SolidColorBrush(Color.FromArgb(34, 148, 163, 184));
         for (int g = 1; g <= 3; g++)
         {
             double y = h * g / 4.0;
@@ -176,7 +303,6 @@ public partial class MiniWindow : Window
             });
         }
 
-        // Relleno bajo la temperatura (si está visible) para dar profundidad.
         if (_config.IsMiniSeriesEnabled("temp"))
             DrawArea(_series["temp"], TempRange(_series["temp"]), _brushes["temp"], w, h);
         else if (_config.IsMiniSeriesEnabled("cpu"))
@@ -215,7 +341,7 @@ public partial class MiniWindow : Window
         {
             Fill = new LinearGradientBrush(brush.Color, Color.FromArgb(0, brush.Color.R, brush.Color.G, brush.Color.B),
                 new Point(0, 0), new Point(0, 1)),
-            Opacity = 0.22,
+            Opacity = 0.20,
             Points = new PointCollection()
         };
         foreach (var p in smooth) poly.Points.Add(new System.Windows.Point(p.X, p.Y));
@@ -230,8 +356,7 @@ public partial class MiniWindow : Window
         if (pts.Count < 2) return;
         var smooth = MiniChart.Smooth(pts);
 
-        // Halo: trazo ancho y translúcido debajo (efecto neón suave).
-        var glow = new SolidColorBrush(Color.FromArgb(52, brush.Color.R, brush.Color.G, brush.Color.B));
+        var glow = new SolidColorBrush(Color.FromArgb(48, brush.Color.R, brush.Color.G, brush.Color.B));
         var halo = new Polyline { Stroke = glow, StrokeThickness = 5, Points = new PointCollection() };
         foreach (var p in smooth) halo.Points.Add(new System.Windows.Point(p.X, p.Y));
         Chart.Children.Add(halo);
@@ -239,7 +364,7 @@ public partial class MiniWindow : Window
         var line = new Polyline
         {
             Stroke = brush,
-            StrokeThickness = 1.8,
+            StrokeThickness = 1.9,
             StrokeLineJoin = PenLineJoin.Round,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
@@ -248,27 +373,11 @@ public partial class MiniWindow : Window
         foreach (var p in smooth) line.Points.Add(new System.Windows.Point(p.X, p.Y));
         Chart.Children.Add(line);
 
-        // Punto actual con halo para saber "dónde estamos ahora".
         var last = smooth[^1];
-        var dot = new Ellipse
-        {
-            Width = 6, Height = 6, Fill = brush,
-            ToolTip = null
-        };
+        var dot = new Ellipse { Width = 6, Height = 6, Fill = brush };
         Canvas.SetLeft(dot, last.X - 3);
         Canvas.SetTop(dot, last.Y - 3);
         Chart.Children.Add(dot);
-    }
-
-    private static Brush TempColor(string unit, double? tempC, double warn, double crit)
-    {
-        if (!tempC.HasValue) return new SolidColorBrush(Color.FromRgb(0xEE, 0xF4, 0xFF));
-        double v = unit == "F" ? tempC.Value * 9 / 5 + 32 : tempC.Value;
-        double w = unit == "F" ? warn * 9 / 5 + 32 : warn;
-        double c = unit == "F" ? crit * 9 / 5 + 32 : crit;
-        if (v >= c) return new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71));
-        if (v >= w) return new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24));
-        return new SolidColorBrush(Color.FromRgb(0x22, 0xD3, 0xEE));
     }
 
     // ---------- Posición ----------
@@ -300,13 +409,19 @@ public partial class MiniWindow : Window
         catch { }
     }
 
-    /// <summary>Vuelve a la esquina inferior derecha (desde Configuración o el botón de reinicio).</summary>
+    /// <summary>Vuelve a la esquina inferior derecha (desde Configuración).</summary>
     public void ResetPosition()
     {
         _config.MiniLeft = null;
         _config.MiniTop = null;
         _onConfigChanged();
         RestorePosition();
+    }
+
+    private void SyncPin()
+    {
+        PinButton.Opacity = Topmost ? 1.0 : 0.45;
+        PinButton.ToolTip = Topmost ? "Siempre encima (clic para desactivar)" : "No siempre encima (clic para fijar)";
     }
 
     // ---------- Eventos de ventana ----------
@@ -322,7 +437,13 @@ public partial class MiniWindow : Window
     private void PinButton_Click(object sender, RoutedEventArgs e)
     {
         Topmost = !Topmost;
-        PinButton.Opacity = Topmost ? 1.0 : 0.45;
+        SyncPin();
+    }
+
+    private void PinMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem mi) Topmost = mi.IsChecked;
+        SyncPin();
     }
 
     private void ExpandButton_Click(object sender, RoutedEventArgs e)
@@ -332,6 +453,8 @@ public partial class MiniWindow : Window
         ApplyOptions();
         SavePosition();
     }
+
+    private void Configure_Click(object sender, RoutedEventArgs e) => _onConfigure();
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Restore();
 

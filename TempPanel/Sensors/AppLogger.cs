@@ -55,6 +55,8 @@ public static class AppLogger
 /// </summary>
 public sealed class AppConfig
 {
+    public const int CurrentSchema = 4;
+    public int ConfigSchema { get; set; } = CurrentSchema;
     public int RefreshMs { get; set; } = 2000;
     public double CpuWarnTemp { get; set; } = 85;
     public double CpuCritTemp { get; set; } = 95;
@@ -78,8 +80,11 @@ public sealed class AppConfig
     // Bienvenida inicial: true hasta que el usuario la confirma.
     public bool FirstRun { get; set; } = true;
     // Mini ventana: series visibles en el minigráfico ("cpu,temp,bat,ram,gpu"),
-    // tamaño ampliado y última posición en pantalla (se guarda al moverla).
+    // dato principal, datos secundarios, tamaño ampliado y última posición en
+    // pantalla (se guarda al moverla).
     public string MiniSeries { get; set; } = "cpu,temp,bat,ram,gpu";
+    public string MiniPrimary { get; set; } = "cpu_temp";
+    public string MiniSecondary { get; set; } = "cpu_load,fps";
     public bool MiniExpanded { get; set; } = false;
     public double? MiniLeft { get; set; }
     public double? MiniTop { get; set; }
@@ -89,16 +94,62 @@ public sealed class AppConfig
     public bool HotkeyEnabled { get; set; } = true;
     public bool TaskbarBadge { get; set; } = true;
     public bool AdaptivePerf { get; set; } = true;
+    // v3.1.0 — avisos de batería: desconexión del cargador y nivel bajo.
+    public bool DischargeAlertEnabled { get; set; } = true;
+    public bool LowBatteryAlertEnabled { get; set; } = true;
+    public double LowBatteryThreshold { get; set; } = 20;
 
     public static readonly string[] MiniSeriesKeys = { "cpu", "temp", "bat", "ram", "gpu" };
 
+    // Claves de los datos que puede mostrar la mini ventana (principal y
+    // secundarios). El orden es el que se usa en ValidarMiniLayout.
+    public static readonly string[] MiniMetricKeys =
+    {
+        "cpu_temp", "cpu_load", "cpu_power",
+        "gpu_temp", "gpu_load", "fps",
+        "ram", "battery", "battery_time", "session"
+    };
+
+    public static string NormalizeMiniMetric(string? key, string fallback = "cpu_temp")
+    {
+        string k = (key ?? "").Trim().ToLowerInvariant();
+        return MiniMetricKeys.Contains(k, StringComparer.Ordinal) ? k : fallback;
+    }
+
+    /// <summary>
+    /// Deja el dato principal y los secundarios en claves conocidas, sin
+    /// duplicados y con un máximo de 4 secundarios. Nunca deja la mini vacía.
+    /// </summary>
+    public void NormalizeMiniLayout()
+    {
+        MiniPrimary = NormalizeMiniMetric(MiniPrimary);
+        var set = (MiniSecondary ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(k => k.ToLowerInvariant())
+            .Where(k => MiniMetricKeys.Contains(k, StringComparer.Ordinal) && k != MiniPrimary)
+            .Distinct(StringComparer.Ordinal)
+            .Take(4)
+            .ToArray();
+        if (set.Length == 0) set = MiniMetricKeys.Where(k => k != MiniPrimary).Take(2).ToArray();
+        MiniSecondary = string.Join(',', set);
+    }
+
+    public void MigrateSettings(int storedSchema)
+    {
+        // La disposición anterior era la predeterminada; conserva diseños
+        // personalizados y agrega FPS al diseño que usaba los valores de fábrica.
+        if (storedSchema < CurrentSchema && MiniPrimary == "cpu_temp" && MiniSecondary == "cpu_load,battery")
+            MiniSecondary = "cpu_load,fps";
+        ConfigSchema = Math.Max(storedSchema, CurrentSchema);
+    }
+
     public bool IsMiniSeriesEnabled(string key) =>
-        MiniSeries.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        (MiniSeries ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                   .Contains(key, StringComparer.OrdinalIgnoreCase);
 
     public void ToggleMiniSeries(string key)
     {
-        var set = MiniSeries.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        var set = (MiniSeries ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!set.Add(key)) set.Remove(key);
         MiniSeries = string.Join(',', MiniSeriesKeys.Where(set.Contains));
@@ -113,16 +164,19 @@ public sealed class AppConfig
         if (BatteryRearm >= BatteryThreshold) BatteryRearm = BatteryThreshold - 5;
         if (BatteryMode != "balloon") BatteryMode = "popup";
         if (Unit != "F") Unit = "C";
+        LowBatteryThreshold = Math.Clamp(LowBatteryThreshold, 5, 40);
         // Mini: solo claves conocidas, en orden canónico; nunca vacío (una serie mínima).
-        var miniSet = MiniSeries.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        var miniSet = (MiniSeries ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var ordered = MiniSeriesKeys.Where(miniSet.Contains).ToArray();
         MiniSeries = ordered.Length > 0 ? string.Join(',', ordered) : "cpu";
+        NormalizeMiniLayout();
     }
 
     public void ResetToDefaults()
     {
         var fresh = new AppConfig();
+        ConfigSchema = fresh.ConfigSchema;
         RefreshMs = fresh.RefreshMs;
         CpuWarnTemp = fresh.CpuWarnTemp;
         CpuCritTemp = fresh.CpuCritTemp;
@@ -140,12 +194,17 @@ public sealed class AppConfig
         StartWithWindows = fresh.StartWithWindows;
         AutoCheckUpdates = fresh.AutoCheckUpdates;
         MiniSeries = fresh.MiniSeries;
+        MiniPrimary = fresh.MiniPrimary;
+        MiniSecondary = fresh.MiniSecondary;
         MiniExpanded = fresh.MiniExpanded;
         MiniLeft = null;
         MiniTop = null;
         HotkeyEnabled = fresh.HotkeyEnabled;
         TaskbarBadge = fresh.TaskbarBadge;
         AdaptivePerf = fresh.AdaptivePerf;
+        DischargeAlertEnabled = fresh.DischargeAlertEnabled;
+        LowBatteryAlertEnabled = fresh.LowBatteryAlertEnabled;
+        LowBatteryThreshold = fresh.LowBatteryThreshold;
         // FirstRun NO se restablece: la bienvenida solo sale una vez.
     }
 
@@ -161,10 +220,20 @@ public sealed class AppConfig
             if (File.Exists(ConfigPath))
             {
                 var json = File.ReadAllText(ConfigPath);
+                int schema = 0;
+                using (var document = System.Text.Json.JsonDocument.Parse(json))
+                {
+                    if (document.RootElement.TryGetProperty("ConfigSchema", out var version) &&
+                        version.TryGetInt32(out int storedSchema))
+                        schema = storedSchema;
+                }
                 var cfg = System.Text.Json.JsonSerializer.Deserialize<AppConfig>(json);
                 if (cfg != null)
                 {
+                    bool migrated = schema < CurrentSchema;
+                    cfg.MigrateSettings(schema);
                     cfg.Normalize();
+                    if (migrated) cfg.Save();
                     return cfg;
                 }
             }

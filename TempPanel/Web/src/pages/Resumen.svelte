@@ -22,6 +22,13 @@
   let chTimes = $derived(timesOf(120));
 
   const batRingColor = (p) => (p <= 15 ? "#f87171" : p <= 35 ? "#fbbf24" : "#34d399");
+  const pctOf = (v) => (v == null ? 0 : Math.max(0, Math.min(100, v)));
+
+  let cpuStatus = $derived(tempClass(s?.cpu?.packageTemp, app.cfg.cpuWarnTemp, app.cfg.cpuCritTemp));
+  let cpuCardCls = $derived(cpuStatus === "crit-t" ? "st-crit" : cpuStatus === "warn-t" ? "st-warn" : "st-ok");
+  let loadCardCls = $derived(s?.cpu?.totalLoad != null && s.cpu.totalLoad >= 90 ? "st-warn" : "st-ok");
+  let ramCardCls = $derived(s?.memory?.percentUsed != null && s.memory.percentUsed >= 90 ? "st-warn" : "st-ok");
+  let batCardCls = $derived(s?.battery?.present && s.battery.percent != null && s.battery.percent <= 15 ? "st-warn" : "st-ok");
 
   let sysRows = $derived.by(() => {
     if (!s) return [];
@@ -45,54 +52,71 @@
   </div>
 
   <div class="grid cards-4" id="summary-cards">
-    <Card cls={s.cpu.packageTemp != null ? (tempClass(s.cpu.packageTemp, app.cfg.cpuWarnTemp, app.cfg.cpuCritTemp) === "crit-t" ? "st-crit" : tempClass(s.cpu.packageTemp, app.cfg.cpuWarnTemp, app.cfg.cpuCritTemp) === "warn-t" ? "st-warn" : "st-ok") : "st-ok"}
-          title="CPU · {txt(s.cpu.packageTempSource || 'temperatura')}">
-      <div class="gaugewrap">
+    <Card cls="kpi {cpuCardCls}" title="CPU · temperatura">
+      <div class="kpi-visual">
         {#if s.cpu.packageTemp != null}
           <Gauge frac={Math.min(1, s.cpu.packageTemp / app.cfg.cpuCritTemp)}
                  color={tempColor(s.cpu.packageTemp, app.cfg.cpuWarnTemp, app.cfg.cpuCritTemp)}
                  label={degT(s.cpu.packageTemp, app.cfg.unit)} />
+        {:else}
+          <div class="big nd">No disponible</div>
         {/if}
-        <div class="big {tempClass(s.cpu.packageTemp, app.cfg.cpuWarnTemp, app.cfg.cpuCritTemp)}">
-          {s.cpu.packageTemp != null ? degT(s.cpu.packageTemp, app.cfg.unit) : "No disponible"}
-        </div>
       </div>
       <Sparkline values={spCpu} color={tempColor(s.cpu.packageTemp, app.cfg.cpuWarnTemp, app.cfg.cpuCritTemp)} />
-      <div class="muted small">{txt(s.cpu.processorName)}</div>
+      <div class="kpi-foot">
+        <span class="kpi-foot-main">{txt(s.cpu.packageTempSource || "Temperatura del paquete")}</span>
+        <span class="kpi-foot-sub">{txt(s.cpu.processorName)}</span>
+      </div>
     </Card>
 
-    <Card cls={s.cpu.totalLoad != null && s.cpu.totalLoad >= 90 ? "st-warn" : "st-ok"} title="Carga CPU">
+    <Card cls="kpi {loadCardCls}" title="Carga CPU">
       <div class="big">
         {#if s.cpu.totalLoad != null}{s.cpu.totalLoad.toFixed(1)} <span class="unit">%</span>{:else}No disponible{/if}
       </div>
+      <div class="mini-bar" aria-hidden="true">
+        <div style="width:{pctOf(s.cpu.totalLoad)}%;background:linear-gradient(90deg,#4f8cff,#22d3ee)"></div>
+      </div>
       <Sparkline values={spLoad} color="#4f8cff" />
-      <div class="muted small">{s.cpu.throttling ? "⚠ posible limitación térmica" : "Carga total"}</div>
+      <div class="kpi-foot">
+        <span class="kpi-foot-main">{s.cpu.throttling ? "⚠ posible limitación térmica" : "Carga total"}</span>
+        <span class="kpi-foot-sub">{s.cpu.coresLogical ? `${s.cpu.coresLogical} hilos` : "Procesador"}</span>
+      </div>
     </Card>
 
-    <Card cls={s.memory.percentUsed != null && s.memory.percentUsed >= 90 ? "st-warn" : "st-ok"} title="RAM en uso">
+    <Card cls="kpi {ramCardCls}" title="RAM en uso">
       <div class="big">
         {#if s.memory.percentUsed != null}{s.memory.percentUsed.toFixed(1)} <span class="unit">%</span>{:else}No disponible{/if}
       </div>
+      <div class="mini-bar" aria-hidden="true">
+        <div style="width:{pctOf(s.memory.percentUsed)}%;background:linear-gradient(90deg,#a78bfa,#818cf8)"></div>
+      </div>
       <Sparkline values={spRam} color="#a78bfa" />
-      <div class="muted small">
-        {s.memory.usedMb != null ? `${Math.round(s.memory.usedMb)} / ${Math.round(s.memory.totalMb)} MB` : "Sin datos de memoria"}
+      <div class="kpi-foot">
+        <span class="kpi-foot-main">
+          {s.memory.usedMb != null ? `${Math.round(s.memory.usedMb)} / ${Math.round(s.memory.totalMb)} MB` : "Sin datos de memoria"}
+        </span>
+        <span class="kpi-foot-sub">Memoria física</span>
       </div>
     </Card>
 
-    <Card cls={s.battery.present && s.battery.percent != null && s.battery.percent <= 15 ? "st-warn" : "st-ok"} title="Batería">
-      <div class="gaugewrap">
+    <Card cls="kpi {batCardCls}" title="Batería">
+      <div class="kpi-visual">
         {#if s.battery.present && s.battery.percent != null}
           <Ring frac={s.battery.percent / 100} color={batRingColor(s.battery.percent)}
                 label={s.battery.percent.toFixed(1) + " %"} />
+        {:else}
+          <div class="big nd">No disponible</div>
         {/if}
-        <div class="big">
-          {#if s.battery.present && s.battery.percent != null}
-            {s.battery.percent.toFixed(1)} <span class="unit">%</span>
-          {:else}No disponible{/if}
-        </div>
       </div>
       <Sparkline values={spBat} color="#34d399" />
-      <div class="muted small">{s.battery.present ? batTrendLabel(s.battery) : "Este equipo no expone batería"}</div>
+      <div class="kpi-foot">
+        <span class="kpi-foot-main">{s.battery.present ? batTrendLabel(s.battery) : "Este equipo no expone batería"}</span>
+        <span class="kpi-foot-sub">
+          {s.battery.present && s.battery.remainingMinutes != null
+            ? `Autonomía: ${Math.round(s.battery.remainingMinutes)} min`
+            : "Nivel real de Windows"}
+        </span>
+      </div>
     </Card>
   </div>
 

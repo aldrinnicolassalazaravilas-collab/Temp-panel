@@ -51,4 +51,34 @@ public sealed class Notifier
         else if (_showFullPopup != null) _showFullPopup(pct, cfg.BatterySound);
         else _showPopup(title, message, cfg.BatterySound);
     }
+
+    /// <summary>v3.1.0 — el cargador se acaba de desconectar.</summary>
+    public void NotifyUnplugged(AppConfig cfg, double pct, double? minutes)
+    {
+        string title = "TempPanel — Cargador desconectado";
+        string message = $"El portátil está usando la batería ({pct:0.0} %)." +
+            (minutes.HasValue ? $" Autonomía estimada: {MinutesText(minutes)}." : "") +
+            " Conecta el cargador si quieres mantener la carga.";
+        if (cfg.BatteryMode == "balloon") _showBalloon(title, message, cfg.BatterySound);
+        else _showPopup(title, message, cfg.BatterySound);
+    }
+
+    /// <summary>v3.1.0 — nivel bajo mientras se usa la batería.</summary>
+    public void NotifyLowBattery(AppConfig cfg, double pct, double? minutes, bool unplugged)
+    {
+        string title = $"TempPanel — Batería baja ({pct:0} %)";
+        string message = (unplugged ? "El cargador está desconectado. " : "") +
+            $"Queda un {pct:0.0} % de batería." +
+            (minutes.HasValue ? $" Autonomía estimada: {MinutesText(minutes)}." : "") +
+            " Conecta el cargador.";
+        if (cfg.BatteryMode == "balloon") _showBalloon(title, message, cfg.BatterySound);
+        else _showPopup(title, message, cfg.BatterySound);
+    }
+
+    private static string MinutesText(double? minutes)
+    {
+        if (!minutes.HasValue || minutes.Value < 0) return "—";
+        int total = (int)Math.Round(minutes.Value);
+        return total < 60 ? $"{total} min" : $"{total / 60} h {total % 60:00} min";
+    }
 }

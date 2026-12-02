@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     // de mostrar la ventana (su apertura tarda ~1 s y bloqueaba el primer pintado).
     private HardwareMonitor? _monitor;
     private readonly object _monLock = new();
+    private readonly FpsCounter _fpsCounter = new();
     private readonly AppConfig _config;
     private readonly System.Threading.Timer _sensorTimer;
     private readonly System.Threading.Timer _batteryTimer;
@@ -26,12 +27,15 @@ public partial class MainWindow : Window
     private bool _everHadCpuTemp;
     private readonly BatteryAlertService _batteryService;
     private readonly BatteryAlertService _fullService;
+    private readonly DischargeAlertService _dischargeService = new();
+    private readonly object _batteryLock = new();
     private readonly Notifier _notifier;
     private readonly System.Windows.Forms.NotifyIcon _tray;
     private readonly JsonSerializerOptions _jsonOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private bool _webReady;
     private bool _allowClose;
     private MiniWindow? _mini;
+    private bool _monitorStarted;
 
     // --- v2.5.0: cristal (transparencia real), suspensión de WebView2 y RAM ---
     private readonly Process _self = Process.GetCurrentProcess();
@@ -59,8 +63,9 @@ public partial class MainWindow : Window
     public bool SensorsReady { get; private set; }
     /// <summary>--uicheck: se está usando el control con transparencia.</summary>
     public bool GlassActive => _glassMode;
-    private bool _webSuspended;
     private bool _webVisible = true;
+    private DateTime _lastUiPing = DateTime.UtcNow;
+    private DateTime _lastUiRecovery = DateTime.MinValue;
     private string _page = "resumen";
     // Franja superior arrastrable (barra de la interfaz) y zona de botones.
     private const double CaptionHeight = 44;
@@ -74,6 +79,7 @@ public partial class MainWindow : Window
 
     // --- v3.0.0: integración con Windows y rendimiento adaptativo ---
     private readonly System.Windows.Threading.DispatcherTimer _perfTimer;
+    private readonly System.Windows.Threading.DispatcherTimer _fpsTimer;
     private IntPtr _hwnd;
     private string _osName = "Windows";
     private int _osBuild;
@@ -82,11 +88,13 @@ public partial class MainWindow : Window
     private bool _hotkeyRegistered;
     private string _perfMode = PerformanceGovernor.Mode.Normal;
     private int _effectiveMs = 2000;
-    private bool _webSuspendedByPerf;
+    private bool _webPausedByPerf;
     private bool _sessionLocked;
     private string _health = "ok";
     private bool _hoverMax;
     private Sensors.Snapshot? _lastSnap;
+    private int _snapshotBusy;
+    private int _repaintPending;
     private readonly DateTime _startedAt = DateTime.UtcNow;
     private const int HotkeyId = 0xB10;
     private const int WM_HOTKEY = 0x0312;
@@ -128,6 +136,8 @@ public partial class MainWindow : Window
         _fullService = new BatteryAlertService();
         _fullService.AlertTriggered += OnFullAlert;
         _fullService.ApplyOptions(FullOptions());
+        _dischargeService.ApplyOptions(_config.BatteryAlertsEnabled, _config.DischargeAlertEnabled,
+            _config.LowBatteryAlertEnabled, _config.LowBatteryThreshold);
         _notifier = new Notifier(ShowBatteryPopup, ShowTrayBalloon, ShowFullPopup);
 
         // Bandeja del sistema
@@ -164,11 +174,14 @@ public partial class MainWindow : Window
         // tocar hardware.
         _perfTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _perfTimer.Tick += (_, __) => ApplyPerformance();
+        _fpsTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _fpsTimer.Tick += (_, __) => UpdateFrameRateUi();
 
         Loaded += OnLoadedWindow;
-        StateChanged += (_, __) => ApplyPerformance();
-        Activated += (_, __) => Dispatcher.BeginInvoke(() => ApplyPerformance());
+        StateChanged += (_, __) => { ApplyPerformance(); RequestRepaint(); };
+        Activated += (_, __) => Dispatcher.BeginInvoke(() => { ApplyPerformance(); RequestRepaint(); });
         Deactivated += (_, __) => Dispatcher.BeginInvoke(() => ApplyPerformance());
+        SizeChanged += (_, __) => RequestRepaint();
         Closing += OnClosingWindow;
         Closed += (_, __) => Cleanup();
 
@@ -177,7 +190,11 @@ public partial class MainWindow : Window
             WindowState = WindowState.Minimized;
             Hide();
         }
-        StartupManager.Apply(_config.StartWithWindows);
+        if (!_uiCheck && !StartupManager.Apply(_config.StartWithWindows))
+        {
+            _config.StartWithWindows = StartupManager.IsEnabled();
+            _config.Save();
+        }
     }
 
     // ---------------- Arranque de la ventana ----------------
@@ -204,6 +221,11 @@ public partial class MainWindow : Window
             // con el arranque de WebView2.
             RegisterHotkey();
             SubscribeSystemEvents();
+            if (!_uiCheck)
+            {
+                _fpsCounter.Start();
+                _fpsTimer.Start();
+            }
             _perfTimer.Start();
             ApplyPerformance(force: true);
         }
@@ -276,6 +298,7 @@ public partial class MainWindow : Window
                 AppLogger.Info("WebView2: control clásico (opaco) inicializado.");
             }
             _core = _web.CoreWebView2;
+            _core.ProcessFailed += OnWebProcessFailed;
 
             _core.Settings.AreDevToolsEnabled = false;
             _core.Settings.AreDefaultContextMenusEnabled = false;
@@ -311,19 +334,25 @@ public partial class MainWindow : Window
                 }
                 _webReady = true;
                 UiReady = true;
+                _lastUiPing = DateTime.UtcNow;
                 try { LoadingLayer.Visibility = Visibility.Collapsed; } catch { }
                 lock (_monLock) { if (_monitor != null) _monitor.IncludeAllSensors = _page == "sensores"; }
                 SendConfig();
-                // v3.0.0: el intervalo real lo decide el gobernador (foco,
-                // pantalla completa, ahorro de energía). Forzar deja el motor
-                // reanudado y el temporizador con el intervalo efectivo.
+                // v3.1.0: el intervalo real lo decide el gobernador y la interfaz
+                // se pausa (sin colapsar WebView2) cuando no se ve. Forzar deja el
+                // motor activo y el temporizador con el intervalo efectivo.
                 ApplyPerformance(force: true);
                 // Con la interfaz ya en pantalla, se abre el lector de sensores
                 // en segundo plano (driver + enumeración de hardware ~1 s).
-                _ = InitMonitorAsync();
-                _batteryTimer.Change(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
-                _recycleTimer.Change(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10));
-                if (_config.AutoCheckUpdates) _ = CheckUpdatesAsync(manual: false);
+                // Una recarga de recuperación NO vuelve a abrir el lector.
+                if (!_monitorStarted)
+                {
+                    _monitorStarted = true;
+                    _ = InitMonitorAsync();
+                    _batteryTimer.Change(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+                    _recycleTimer.Change(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10));
+                    if (_config.AutoCheckUpdates) _ = CheckUpdatesAsync(manual: false);
+                }
                 AppLogger.Info($"Interfaz lista en {(DateTime.UtcNow - _startedAt).TotalMilliseconds:0} ms.");
             };
             _web.Source = new Uri("https://temppanel.local/index.html");
@@ -487,7 +516,7 @@ public partial class MainWindow : Window
             {
                 // La mini ventana es nativa y ligera: mantiene el ritmo elegido
                 // aunque la ventana principal esté oculta, porque es lo que el
-                // usuario está mirando. El motor WebView2 sí sigue suspendido.
+                // usuario está mirando. La interfaz principal permanece en pausa.
                 d = new PerformanceGovernor.Decision(
                     Math.Clamp(_config.RefreshMs, PerformanceGovernor.MinMs, 10000),
                     PerformanceGovernor.Mode.Normal, false);
@@ -498,12 +527,15 @@ public partial class MainWindow : Window
                     _config.RefreshMs, mainVisible, IsActive, gameFullscreen, saver, _config.AdaptivePerf);
             }
 
-            // El motor de interfaz solo se necesita si la ventana principal se ve.
-            bool suspendWeb = d.SuspendWeb || !mainVisible;
+            // v3.1.0 — "pausar" significa dejar de enviar lecturas a la interfaz
+            // y bajar la memoria del motor, SIN colapsar ni suspender el control
+            // WebView2 (eso provocaba superficies negras al volver). La ventana
+            // oculta no se pinta, así que no hay coste de render visible.
+            bool pauseUi = d.SuspendWeb || !mainVisible;
 
             bool modeChanged = d.ModeName != _perfMode;
             bool intervalChanged = d.EffectiveMs != _effectiveMs;
-            bool suspendChanged = suspendWeb != _webSuspendedByPerf;
+            bool pauseChanged = pauseUi != _webPausedByPerf;
 
             _perfMode = d.ModeName;
             if (intervalChanged || force)
@@ -511,19 +543,23 @@ public partial class MainWindow : Window
                 _effectiveMs = d.EffectiveMs;
                 try { _sensorTimer.Change(0, _effectiveMs); } catch { }
             }
-            if (suspendChanged || force)
+            if (pauseChanged || force)
             {
-                _webSuspendedByPerf = suspendWeb;
-                // Nunca suspender durante la inicialización de WebView2: el
-                // control necesita estar visible para crear su superficie. Al
-                // terminar la navegación se aplica el estado decidido.
-                if (_webReady) _ = SetWebVisibleAsync(!suspendWeb);
+                _webPausedByPerf = pauseUi;
+                // Nunca tocar el control durante la inicialización de WebView2:
+                // necesita estar visible para crear su superficie. Al terminar
+                // la navegación se aplica el estado decidido.
+                if (_webReady) SetWebActive(!pauseUi);
             }
-            if (modeChanged || intervalChanged || suspendChanged)
+            if (modeChanged || intervalChanged || pauseChanged)
             {
-                AppLogger.Info($"Rendimiento: {_perfMode} · cada {_effectiveMs} ms · WebView2 {(_webSuspendedByPerf ? "suspendida" : "activa")}");
+                AppLogger.Info($"Rendimiento: {_perfMode} · cada {_effectiveMs} ms · interfaz {(_webPausedByPerf ? "en pausa" : "activa")}");
             }
             if (modeChanged || force) SendConfig();
+
+            // v3.1.0 — vigilancia: si la ventana está visible y la interfaz deja
+            // de responder, se recarga sola (nunca una pantalla negra eterna).
+            CheckUiHeartbeat();
         }
         catch (Exception ex) { AppLogger.Error("ApplyPerformance: " + ex.Message); }
     }
@@ -597,11 +633,23 @@ public partial class MainWindow : Window
 
     private void OnPowerModeChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
+        // v3.1.0 — cambio de alimentación (AC ↔ batería): leer ya y avisar
+        // sin esperar al temporizador de 15 s.
+        if (e.Mode == Microsoft.Win32.PowerModes.StatusChange)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                PushSnapshot();
+                CheckBattery();
+            });
+            return;
+        }
         if (e.Mode != Microsoft.Win32.PowerModes.Resume) return;
         AppLogger.Info("Sistema reanudado: refrescando sensores.");
         Dispatcher.BeginInvoke(() =>
         {
             ApplyPerformance(force: true);
+            RequestRepaint();
             PushSnapshot();
         });
     }
@@ -692,39 +740,101 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Suspende el motor WebView2 cuando la ventana está oculta o minimizada
-    /// (bandeja o mini ventana) y lo reanuda al volver. Además baja el objetivo
-    /// de memoria del motor. Ahorro real de RAM sin perder lecturas: los
-    /// sensores siguen muestreando igual.
+    /// v3.1.0 — Pausa o reanuda las actualizaciones de la interfaz SIN colapsar
+    /// ni suspender WebView2. Colapsar el control de composición podía dejar una
+    /// superficie negra al volver de la bandeja o de pantalla completa. Al
+    /// pausar se baja el objetivo de memoria del motor; al reanudar se fuerza un
+    /// repintado y una lectura inmediata.
     /// </summary>
-    private async Task SetWebVisibleAsync(bool visible)
+    private void SetWebActive(bool active)
     {
-        _webVisible = visible;
+        _webVisible = active;
         try
         {
-            if (_webElement == null || _core == null) return;
-            if (visible)
+            if (_core != null)
+                _core.MemoryUsageTargetLevel = active
+                    ? CoreWebView2MemoryUsageTargetLevel.Normal
+                    : CoreWebView2MemoryUsageTargetLevel.Low;
+            if (active)
             {
-                if (_webSuspended)
-                {
-                    try { _core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; } catch { }
-                    try { _core.Resume(); } catch (Exception ex) { AppLogger.Error("Resume: " + ex.Message); }
-                    _webSuspended = false;
-                }
-                _webElement.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                _webElement.Visibility = Visibility.Collapsed;
-                try { _core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; } catch { }
-                if (!_webSuspended)
-                {
-                    try { _webSuspended = await _core.TrySuspendAsync(); }
-                    catch (Exception ex) { AppLogger.Error("TrySuspend: " + ex.Message); }
-                }
+                // Ignora el tiempo oculto: al volver, el puente tiene 20 s para enviar un ping.
+                _lastUiPing = DateTime.UtcNow;
+                RequestRepaint();
+                if (_webReady) PushSnapshot();
             }
         }
-        catch (Exception ex) { AppLogger.Error("SetWebVisible: " + ex.Message); }
+        catch (Exception ex) { AppLogger.Error("SetWebActive: " + ex.Message); }
+    }
+
+    /// <summary>Fuerza un repintado del control (tamaño, maximizar, reanudar).</summary>
+    private void RequestRepaint()
+    {
+        if (_webElement == null || System.Threading.Interlocked.Exchange(ref _repaintPending, 1) != 0) return;
+        try
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    if (IsVisible && _webElement != null)
+                    {
+                        _webElement.InvalidateVisual();
+                        _webElement.UpdateLayout();
+                    }
+                }
+                catch { }
+                finally { System.Threading.Interlocked.Exchange(ref _repaintPending, 0); }
+            });
+        }
+        catch { System.Threading.Interlocked.Exchange(ref _repaintPending, 0); }
+    }
+
+    /// <summary>
+    /// Si la ventana está visible y la interfaz no envía su latido en 20 s,
+    /// se recarga una vez (con enfriamiento) mostrando la pantalla nativa.
+    /// </summary>
+    private void CheckUiHeartbeat()
+    {
+        if (!_webReady || _webPausedByPerf || _uiCheck) return;
+        if (!IsVisible || WindowState == WindowState.Minimized || _sessionLocked) return;
+        if ((DateTime.UtcNow - _lastUiPing).TotalSeconds < 20) return;
+        if ((DateTime.UtcNow - _lastUiRecovery).TotalSeconds < 120) return;
+        RecoverWebUi("la interfaz no responde (sin latido)");
+    }
+
+    /// <summary>Recarga la interfaz mostrando la pantalla de carga nativa.</summary>
+    private void RecoverWebUi(string reason)
+    {
+        if (_core == null) return;
+        try
+        {
+            _lastUiRecovery = DateTime.UtcNow;
+            _webReady = false;
+            LoadingLayer.Visibility = Visibility.Visible;
+            AppLogger.Info($"Recuperando interfaz: {reason}.");
+            _core.Reload();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("RecoverWebUi: " + ex.Message);
+            try { LoadingLayer.Visibility = Visibility.Collapsed; } catch { }
+        }
+    }
+
+    private void OnWebProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        try
+        {
+            AppLogger.Error($"WebView2 ProcessFailed: {e.ProcessFailedKind} · {e.Reason}");
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+            {
+                // Sin proceso del navegador no hay nada que recargar: se deja la
+                // pantalla nativa (nunca una ventana negra) y se registra.
+                return;
+            }
+            Dispatcher.BeginInvoke(() => RecoverWebUi("el proceso de WebView2 falló"));
+        }
+        catch (Exception ex) { AppLogger.Error("ProcessFailed: " + ex.Message); }
     }
 
     private static string FindWwwRoot()
@@ -806,9 +916,14 @@ public partial class MainWindow : Window
                 case "setStartWithWindows":
                     if (doc.RootElement.TryGetProperty("value", out var swEl))
                     {
-                        _config.StartWithWindows = swEl.GetBoolean();
+                        bool enabled = swEl.GetBoolean();
+                        if (!StartupManager.Apply(enabled))
+                        {
+                            enabled = StartupManager.IsEnabled();
+                            AppLogger.Error("No se pudo aplicar el inicio con Windows.");
+                        }
+                        _config.StartWithWindows = enabled;
                         _config.Save();
-                        StartupManager.Apply(_config.StartWithWindows);
                         SendConfig();
                     }
                     break;
@@ -903,11 +1018,26 @@ public partial class MainWindow : Window
                         _config.MiniSeries = serEl.GetString() ?? _config.MiniSeries;
                     if (doc.RootElement.TryGetProperty("expanded", out var exEl))
                         _config.MiniExpanded = exEl.GetBoolean();
+                    _config.Normalize();
                     _config.Save();
                     _mini?.ApplyOptions();
                     SendConfig();
                     break;
+                case "setMiniLayout":
+                    if (doc.RootElement.TryGetProperty("primary", out var mpEl))
+                        _config.MiniPrimary = mpEl.GetString() ?? _config.MiniPrimary;
+                    if (doc.RootElement.TryGetProperty("secondary", out var miniSecEl))
+                        _config.MiniSecondary = miniSecEl.GetString() ?? _config.MiniSecondary;
+                    _config.Normalize(); // claves conocidas, sin duplicados, máximo 4
+                    _config.Save();
+                    _mini?.ApplyOptions();
+                    if (_lastSnap != null) _mini?.Update(_lastSnap);
+                    SendConfig();
+                    break;
                 case "resetMiniPos": _mini?.ResetPosition(); break;
+                // v3.1.0 — latido de la interfaz y recuperación manual.
+                case "ping": _lastUiPing = DateTime.UtcNow; break;
+                case "reloadUi": RecoverWebUi("solicitud del usuario"); break;
                 case "defenderStatus": _ = DefenderStatusAsync(); break;
                 case "defenderAdd": _ = DefenderApplyAsync(add: true); break;
                 case "defenderRemove": _ = DefenderApplyAsync(add: false); break;
@@ -972,19 +1102,39 @@ public partial class MainWindow : Window
             _config.BatteryMode = m == "balloon" ? "balloon" : "popup";
         }
         if (root.TryGetProperty("full", out var fu)) _config.BatteryFullEnabled = fu.GetBoolean();
-        _config.Normalize(); // garantiza reactivación < alerta
+        if (root.TryGetProperty("unplug", out var up)) _config.DischargeAlertEnabled = up.GetBoolean();
+        if (root.TryGetProperty("low", out var lo)) _config.LowBatteryAlertEnabled = lo.GetBoolean();
+        if (root.TryGetProperty("lowPct", out var lp) && lp.TryGetDouble(out double lowPct))
+            _config.LowBatteryThreshold = Math.Clamp(lowPct, 5, 40);
+        _config.Normalize(); // garantiza reactivación < alerta y rangos válidos
         _config.Save();
         _batteryService.ApplyOptions(BatteryAlertOptions.FromConfig(_config));
         _fullService.ApplyOptions(FullOptions());
+        _dischargeService.ApplyOptions(_config.BatteryAlertsEnabled, _config.DischargeAlertEnabled,
+            _config.LowBatteryAlertEnabled, _config.LowBatteryThreshold);
         SendConfig();
     }
 
     // ---------------- Sensores ----------------
     private void PushSnapshot()
     {
-        if (!_webReady) return;
+        // Sensor reads can take hundreds of milliseconds. Never run them on the
+        // WPF dispatcher, and never queue overlapping reads after a restore.
+        if (!_webReady || System.Threading.Interlocked.CompareExchange(ref _snapshotBusy, 1, 0) != 0) return;
+        try { _ = Task.Run(PushSnapshotWorker); }
+        catch (Exception ex)
+        {
+            System.Threading.Interlocked.Exchange(ref _snapshotBusy, 0);
+            AppLogger.Error("Programar PushSnapshot: " + ex.Message);
+        }
+    }
+
+    private void PushSnapshotWorker()
+    {
+        bool callbackQueued = false;
         try
         {
+            if (!_webReady) return;
             Sensors.Snapshot snap;
             lock (_monLock)
             {
@@ -992,6 +1142,13 @@ public partial class MainWindow : Window
                 _monitor.IncludeAllSensors = _page == "sensores";
                 snap = _monitor.GetSnapshot();
             }
+            var fps = _fpsCounter.Read();
+            snap.FrameRate = new FrameRateData
+            {
+                FramesPerSecond = fps.FramesPerSecond,
+                ProcessName = fps.ProcessName,
+                Status = fps.Status
+            };
             if (snap.Cpu.PackageTemp.HasValue) _everHadCpuTemp = true;
             try
             {
@@ -1000,18 +1157,65 @@ public partial class MainWindow : Window
                 snap.Meta.AppMemoryMb = Math.Round(_self.WorkingSet64 / 1048576.0, 1);
             }
             catch { }
-            _lastSnap = snap;
-            string json = JsonSerializer.Serialize(new { type = "snapshot", data = snap }, _jsonOpts);
+            // v3.1.0 — si la interfaz está en pausa (oculta, mini o juego a
+            // pantalla completa) no se serializa ni se envía nada: menos CPU y
+            // RAM. La bandeja, la barra de tareas y la mini sí se actualizan.
+            bool post = !_webPausedByPerf && _webVisible && IsVisible &&
+                        WindowState != WindowState.Minimized && !_sessionLocked;
+            string? json = post
+                ? JsonSerializer.Serialize(new { type = "snapshot", data = snap }, _jsonOpts)
+                : null;
             Dispatcher.BeginInvoke(() =>
             {
-                try { _core?.PostWebMessageAsJson(json); }
-                catch (Exception ex) { AppLogger.Error("PostMessage: " + ex.Message); }
-                try { UpdateTray(snap); } catch { }
-                try { UpdateTaskbar(); } catch { }
-                try { _mini?.Update(snap); } catch { }
+                try
+                {
+                    _lastSnap = snap;
+                    if (json != null)
+                    {
+                        try { _core?.PostWebMessageAsJson(json); }
+                        catch (Exception ex) { AppLogger.Error("PostMessage: " + ex.Message); }
+                    }
+                    try { UpdateTray(snap); } catch { }
+                    try { UpdateTaskbar(); } catch { }
+                    try { _mini?.Update(snap); } catch { }
+                }
+                finally { System.Threading.Interlocked.Exchange(ref _snapshotBusy, 0); }
             });
+            callbackQueued = true;
         }
         catch (Exception ex) { AppLogger.Error("PushSnapshot: " + ex); }
+        finally
+        {
+            if (!callbackQueued) System.Threading.Interlocked.Exchange(ref _snapshotBusy, 0);
+        }
+    }
+
+    private void UpdateFrameRateUi()
+    {
+        if ((!_webReady || _webPausedByPerf) && _mini == null) return;
+        var snap = _lastSnap;
+        if (snap == null) return;
+
+        var fps = _fpsCounter.Read();
+        snap.FrameRate = new FrameRateData
+        {
+            FramesPerSecond = fps.FramesPerSecond,
+            ProcessName = fps.ProcessName,
+            Status = fps.Status
+        };
+
+        try { _mini?.UpdateFrameRate(snap); }
+        catch (Exception ex) { AppLogger.Error("Mini FPS: " + ex.Message); }
+
+        bool post = _webReady && !_webPausedByPerf && _webVisible && IsVisible &&
+                    WindowState != WindowState.Minimized && !_sessionLocked;
+        if (!post || _core == null) return;
+        try
+        {
+            string json = JsonSerializer.Serialize(new { type = "frameRate", data = snap.FrameRate }, _jsonOpts);
+            _core.PostWebMessageAsJson(json);
+        }
+        catch (Exception ex) { AppLogger.Error("PostFrameRate: " + ex.Message); }
     }
 
     private void SendConfig()
@@ -1041,7 +1245,12 @@ public partial class MainWindow : Window
                     autoCheckUpdates = _config.AutoCheckUpdates,
                     firstRun = _config.FirstRun,
                     miniSeries = _config.MiniSeries,
+                    miniPrimary = _config.MiniPrimary,
+                    miniSecondary = _config.MiniSecondary,
                     miniExpanded = _config.MiniExpanded,
+                    batteryUnplug = _config.DischargeAlertEnabled,
+                    batteryLow = _config.LowBatteryAlertEnabled,
+                    batteryLowPct = _config.LowBatteryThreshold,
                     glass = _glassMode,
                     version = UpdateService.Current().ToString(),
                     // v3.0.0 — integración con Windows y rendimiento adaptativo.
@@ -1125,8 +1334,25 @@ public partial class MainWindow : Window
             if (!bat.Present || bat.Percent is not double pct) return;
             if (pct < 0 || pct > 100) return;
             bool charging = bat.Charging ?? false;
-            _batteryService.Evaluate(pct, charging);
-            _fullService.Evaluate(pct, charging);
+            DischargeAlertService.Result ev;
+            lock (_batteryLock)
+            {
+                _batteryService.Evaluate(pct, charging);
+                _fullService.Evaluate(pct, charging);
+                ev = _dischargeService.Evaluate(bat.Present, pct, bat.Charging);
+            }
+            if (ev.LowBattery)
+            {
+                AppLogger.Info($"Batería baja: {pct:0.0} % (descargando).");
+                double? minutes = bat.RemainingMinutes;
+                Dispatcher.BeginInvoke(() => _notifier.NotifyLowBattery(_config, pct, minutes, ev.Unplugged));
+            }
+            else if (ev.Unplugged)
+            {
+                AppLogger.Info($"Cargador desconectado: {pct:0.0} %.");
+                double? minutes = bat.RemainingMinutes;
+                Dispatcher.BeginInvoke(() => _notifier.NotifyUnplugged(_config, pct, minutes));
+            }
         }
         catch (Exception ex) { AppLogger.Error("CheckBattery: " + ex.Message); }
     }
@@ -1151,10 +1377,10 @@ public partial class MainWindow : Window
 
     private void ShowBatteryPopup(string title, string message, bool playSound)
     {
-        // El modo popup siempre usa el mensaje del umbral configurado.
-        var win = new BatteryAlertWindow(
-            $"TempPanel — Batería al {_config.BatteryThreshold:0} %",
-            BatteryAlertWindow.ThresholdMessage(_config.BatteryThreshold));
+        // v3.1.0: se usa el título y el mensaje del aviso concreto (umbral,
+        // carga completa, cargador desconectado o batería baja). Antes el popup
+        // reconstruía siempre el mensaje del umbral.
+        var win = new BatteryAlertWindow(title, message);
         win.Owner = IsVisible ? this : null;
         if (playSound) { try { System.Media.SystemSounds.Exclamation.Play(); } catch { } }
         win.ShowDialog();
@@ -1343,7 +1569,7 @@ public partial class MainWindow : Window
         // Minimizar a la bandeja en lugar de cerrar
         e.Cancel = true;
         Hide();
-        ApplyPerformance(); // visible=false: suspende el motor y baja el intervalo
+        ApplyPerformance(); // oculta: pausa actualizaciones y baja el intervalo
         _tray.ShowBalloonTip(4000, "TempPanel", "TempPanel sigue ejecutándose en la bandeja del sistema.", System.Windows.Forms.ToolTipIcon.Info);
     }
 
@@ -1357,7 +1583,9 @@ public partial class MainWindow : Window
         Show();
         WindowState = WindowState.Normal;
         Activate();
-        ApplyPerformance(); // reanuda el motor de interfaz
+        ApplyPerformance(); // reanuda las actualizaciones de la interfaz
+        RequestRepaint();
+        PushSnapshot();     // recupera el tiempo que estuvo en pausa
     }
 
     private void OpenMini()
@@ -1366,7 +1594,7 @@ public partial class MainWindow : Window
         {
             if (_mini == null)
             {
-                _mini = new MiniWindow(_config, OnMiniConfigChanged, RestoreWindow);
+                _mini = new MiniWindow(_config, OnMiniConfigChanged, RestoreWindow, () => NavigateTo("config"));
                 _mini.Closed += (_, __) => { _mini = null; };
                 _mini.Show();
             }
@@ -1376,7 +1604,7 @@ public partial class MainWindow : Window
                 _mini.Activate();
             }
             Hide(); // la principal se esconde; la mini queda fija encima
-            ApplyPerformance(); // la mini es nativa: no necesita el motor grande
+            ApplyPerformance(); // la mini es nativa: no necesita la interfaz grande
         }
         catch (Exception ex) { AppLogger.Error("OpenMini: " + ex.Message); }
     }
@@ -1397,9 +1625,12 @@ public partial class MainWindow : Window
     private void Cleanup()
     {
         try { _perfTimer.Stop(); } catch { }
+        try { _fpsTimer.Stop(); } catch { }
         UnregisterHotkey();
         UnsubscribeSystemEvents();
+        try { if (_core != null) _core.ProcessFailed -= OnWebProcessFailed; } catch { }
         try { _sensorTimer.Dispose(); } catch { }
+        try { _fpsCounter.Dispose(); } catch { }
         try { _batteryTimer.Dispose(); } catch { }
         try { _recycleTimer.Dispose(); } catch { }
         try { lock (_monLock) { _monitor?.Dispose(); _monitor = null; } } catch { }

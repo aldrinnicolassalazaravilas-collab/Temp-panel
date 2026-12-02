@@ -1,13 +1,13 @@
 ; TempPanel � Instalador Inno Setup
-; Requiere: publish self-contained en ..\publish\win-x64
+; Requiere: publish self-contained en ..\publish\v4.0.0
 
 #define MyAppName "TempPanel"
-#define MyAppVersion "3.0.0"
+#define MyAppVersion "4.0.0"
 #define MyAppPublisher "TempPanel"
-#define MyAppURL "https://github.com/temppanel/temppanel"
+#define MyAppURL "https://github.com/aldrinnicolassalazaravilas-collab/Temp-panel"
 #define MyAppExeName "TempPanel.exe"
 #ifndef PublishDir
-#define PublishDir "C:\tempanel\publish\win-x64"
+#define PublishDir "C:\tempanel\publish\v4.0.0"
 #endif
 
 [Setup]
@@ -21,7 +21,7 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 OutputDir=C:\tempanel\dist
-OutputBaseFilename=TempPanel-Setup-x64
+OutputBaseFilename=TempPanel-Setup-x64-v4.0.0
 SetupIconFile=C:\tempanel\TempPanel\app.ico
 Compression=lzma2/max
 SolidCompression=yes

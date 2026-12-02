@@ -1,15 +1,11 @@
 using System.Diagnostics;
-using System.IO;
 using Microsoft.Win32;
 
 namespace TempPanel.Services;
 
 /// <summary>
-/// Inicio con Windows mediante tarea programada de nivel alto
-/// (schtasks /SC ONLOGON /RL HIGHEST): así la app arranca elevada sin pedir
-/// UAC en cada inicio (patrón de deskpulse/FanControl). Si falla, se usa la
-/// clásica clave Run de HKCU como alternativa.
-/// Desactivado por defecto; reversible desde la app o el Programador de tareas.
+/// Inicio por usuario en la clave Run de HKCU. No crea tareas elevadas ni
+/// bloquea el hilo de interfaz al iniciar o cambiar la preferencia.
 /// </summary>
 public static class StartupManager
 {
@@ -17,80 +13,60 @@ public static class StartupManager
     private const string ValueName = "TempPanel";
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
 
-    public static string BuildCreateArgs(string exe) =>
-        $"/Create /TN \"{TaskName}\" /TR \"\\\"{exe}\\\"\" /SC ONLOGON /RL HIGHEST /F";
+    public static string BuildRunValue(string exe) => "\"" + exe + "\"";
 
     public static string BuildDeleteArgs() => $"/Delete /TN \"{TaskName}\" /F";
 
     private static string ExePath() =>
-        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TempPanel.exe");
+        System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TempPanel.exe");
 
     public static bool IsEnabled()
     {
         try
         {
-            var psi = new ProcessStartInfo("schtasks", $"/Query /TN \"{TaskName}\"")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true
-            };
-            using var p = Process.Start(psi);
-            if (p == null) return IsRunKeyEnabled();
-            p.WaitForExit(10000);
-            if (p.ExitCode == 0) return true;
-        }
-        catch { }
-        return IsRunKeyEnabled();
-    }
-
-    public static void Apply(bool enable)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo("schtasks",
-                enable ? BuildCreateArgs(ExePath()) : BuildDeleteArgs())
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            using var p = Process.Start(psi);
-            p?.WaitForExit(15000);
-            if (p != null && p.ExitCode == 0)
-            {
-                if (!enable) RemoveRunKey();
-                return;
-            }
-        }
-        catch (Exception ex) { Sensors.AppLogger.Error("StartupManager task: " + ex.Message); }
-        // Alternativa clásica si schtasks falla.
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, true);
-            if (key == null) return;
-            if (enable) key.SetValue(ValueName, "\"" + ExePath() + "\"");
-            else RemoveRunKey();
-        }
-        catch (Exception ex) { Sensors.AppLogger.Error("StartupManager runkey: " + ex.Message); }
-    }
-
-    private static bool IsRunKeyEnabled()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, false);
-            return key?.GetValue(ValueName) != null;
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: false);
+            return key?.GetValue(ValueName) is string value && value.Length > 0;
         }
         catch { return false; }
     }
 
-    private static void RemoveRunKey()
+    public static bool Apply(bool enable)
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, true);
-            if (IsRunKeyEnabled()) key!.DeleteValue(ValueName, false);
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey, writable: true);
+            if (key == null) return false;
+            if (enable)
+                key.SetValue(ValueName, BuildRunValue(ExePath()), RegistryValueKind.String);
+            else if (key.GetValue(ValueName) != null)
+                key.DeleteValue(ValueName, throwOnMissingValue: false);
+            key.Flush();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Sensors.AppLogger.Error("StartupManager Run key: " + ex.Message);
+            return false;
+        }
+
+        // Quita la tarea HIGHEST que usaban versiones anteriores. La limpieza
+        // queda fuera del hilo de UI y no afecta la entrada Run recién guardada.
+        _ = Task.Run(RemoveLegacyTask);
+        return true;
+    }
+
+    private static void RemoveLegacyTask()
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("schtasks", BuildDeleteArgs())
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (process == null || process.WaitForExit(5000)) return;
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+        }
+        catch (Exception ex) { Sensors.AppLogger.Info("StartupManager legacy task cleanup: " + ex.Message); }
     }
 }

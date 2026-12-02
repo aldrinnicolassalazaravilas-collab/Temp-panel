@@ -19,16 +19,55 @@
     { k: "ram", l: "RAM", c: "#a78bfa" },
     { k: "gpu", l: "GPU", c: "#f472b6" }
   ];
+  const MINI_METRICS = [
+    { k: "cpu_temp", l: "Temp CPU", c: "#22d3ee" },
+    { k: "cpu_load", l: "Carga CPU", c: "#4f8cff" },
+    { k: "cpu_power", l: "Potencia CPU", c: "#fbbf24" },
+    { k: "gpu_temp", l: "Temp GPU", c: "#f472b6" },
+    { k: "gpu_load", l: "Carga GPU", c: "#f472b6" },
+    { k: "fps", l: "FPS mostrados", c: "#22d3ee" },
+    { k: "ram", l: "RAM", c: "#a78bfa" },
+    { k: "battery", l: "Batería", c: "#34d399" },
+    { k: "battery_time", l: "Autonomía", c: "#34d399" },
+    { k: "session", l: "Sesión CPU", c: "#22d3ee" }
+  ];
   let mini = $state({ cpu: true, temp: true, bat: true, ram: true, gpu: true, expanded: false });
+  let miniLayout = $state({ primary: "cpu_temp", secondary: ["cpu_load", "fps"] });
+  let lowPct = $state(20);
   $effect(() => {
     const set = new Set(String(app.cfg.miniSeries || "").split(",").filter(Boolean));
     MINI_KEYS.forEach((m) => { mini[m.k] = set.has(m.k); });
     mini.expanded = !!app.cfg.miniExpanded;
+    miniLayout.primary = app.cfg.miniPrimary || "cpu_temp";
+    const secondary = String(app.cfg.miniSecondary || "cpu_load,fps")
+      .split(",").filter((k) => MINI_METRICS.some((m) => m.k === k)).slice(0, 4);
+    miniLayout.secondary = secondary.length ? secondary : ["cpu_load"];
+    lowPct = app.cfg.batteryLowPct ?? 20;
   });
   function postMini() {
     let series = MINI_KEYS.filter((m) => mini[m.k]).map((m) => m.k).join(",");
     if (!series) { series = "cpu"; mini.cpu = true; } // nunca dejar el gráfico vacío
     cmd.setMiniOptions(series, mini.expanded);
+  }
+  function postMiniLayout() {
+    let sec = miniLayout.secondary.slice(0, 4);
+    if (!sec.length) { sec = ["cpu_load"]; miniLayout.secondary = sec; }
+    cmd.setMiniLayout(miniLayout.primary, sec.join(","));
+  }
+  function onPrimary(e) {
+    miniLayout.primary = e.currentTarget.value;
+    postMiniLayout();
+  }
+  function toggleSecondary(k) {
+    const i = miniLayout.secondary.indexOf(k);
+    if (i >= 0) {
+      if (miniLayout.secondary.length === 1) { toast("Elige al menos un dato secundario", "err"); return; }
+      miniLayout.secondary.splice(i, 1);
+    } else {
+      if (miniLayout.secondary.length >= 4) { toast("Máximo 4 datos secundarios", "err"); return; }
+      miniLayout.secondary.push(k);
+    }
+    postMiniLayout();
   }
 
   function applyRefresh() {
@@ -47,9 +86,11 @@
     let th = Math.min(100, Math.max(50, parseFloat(f.batTh) || 80));
     let re = Math.min(99, Math.max(10, parseFloat(f.batRe) || 75));
     if (re >= th) { toast("El segundo valor debe ser menor que el primero", "err"); return; }
+    let low = Math.min(40, Math.max(5, parseFloat(lowPct) || 20));
     cmd.setBatteryAlert({
       enabled: app.cfg.batteryEnabled !== false, threshold: th, rearm: re,
-      sound: app.cfg.batterySound !== false, mode: app.cfg.batteryMode, full: app.cfg.batteryFull !== false
+      sound: app.cfg.batterySound !== false, mode: app.cfg.batteryMode, full: app.cfg.batteryFull !== false,
+      unplug: app.cfg.batteryUnplug !== false, low: app.cfg.batteryLow !== false, lowPct: low
     });
     toast("Alerta de batería guardada", "ok");
   }
@@ -74,7 +115,7 @@
     { k: "Interfaz", v: `Svelte ${__SVELTE_VERSION__} compilada a HTML/JS/CSS local (sin CDN)` },
     { k: "WebView2", v: "Microsoft.Web.WebView2 1.0.4258.31 (runtime del sistema)" },
     { k: "Cristal de Windows", v: app.cfg.glass ? "Activado (acrílico + esquinas redondeadas)" : "No disponible: tema oscuro sólido" },
-    { k: "Ahorro de RAM", v: "Tabla de sensores virtualizada y motor de interfaz suspendido al minimizar, usar la mini ventana o jugar a pantalla completa" },
+    { k: "Ahorro de RAM", v: "Tabla virtualizada, interfaz en pausa al ocultarse (sin suspender WebView2: evita pantallas negras) y motor en bajo consumo" },
     { k: "Integración con Windows", v: "Atajo global, Snap Layouts, barra de tareas, eventos de energía y tema del sistema" },
     { k: ".NET", v: "8.0 autocontenido x64" }
   ]);
@@ -97,6 +138,7 @@
   }
 </script>
 
+<div class="settings-grid">
 <Card title="Actualización">
   <label class="fld">Intervalo de lectura (1–10 s):
     <input id="cfg-refresh" type="number" min="1" max="10" step="1" bind:value={f.refresh}> s
@@ -126,11 +168,24 @@
     ventiladores ni firmware.</div>
 </Card>
 
-<Card title="⬢ Alerta de batería">
+<Card title="⬢ Batería y alimentación">
   <label class="fld"><input type="checkbox" id="cfg-bat-on" bind:checked={app.cfg.batteryEnabled}> Activar alertas de batería</label>
+  <div class="group-title">Al cargar</div>
   <label class="fld"><input type="checkbox" id="cfg-bat-full" bind:checked={app.cfg.batteryFull}> Avisar al completar la carga (99 %)</label>
   <label class="fld">Avisar cuando la carga llegue a (%): <input id="cfg-bat-th" type="number" min="50" max="100" bind:value={f.batTh}></label>
   <label class="fld">Volver a avisar cuando baje de (%): <input id="cfg-bat-re" type="number" min="10" max="99" bind:value={f.batRe}></label>
+  <div class="muted small">El aviso de carga aparece una vez por ciclo y se rearma al bajar del segundo valor.</div>
+
+  <div class="group-title">Al usar la batería</div>
+  <label class="fld"><input type="checkbox" id="cfg-bat-unplug" bind:checked={app.cfg.batteryUnplug}>
+    Avisar al desconectar el cargador</label>
+  <label class="fld"><input type="checkbox" id="cfg-bat-low" bind:checked={app.cfg.batteryLow}>
+    Avisar cuando quede poca batería</label>
+  <label class="fld">Umbral de batería baja (%): <input id="cfg-bat-low-pct" type="number" min="5" max="40" bind:value={lowPct}></label>
+  <div class="muted small">La descarga se avisa una vez al pasar de cargando a batería. La batería baja se
+    rearma al cargar o al superar el umbral + 5 %. Si el equipo no expone el estado de carga, no se
+    inventa el aviso. El interruptor principal desactiva todos.</div>
+
   <label class="fld"><input type="checkbox" id="cfg-bat-sound" bind:checked={app.cfg.batterySound}> Sonido</label>
   <label class="fld">Tipo de aviso:
     <select id="cfg-bat-mode" bind:value={app.cfg.batteryMode}>
@@ -138,11 +193,12 @@
       <option value="balloon">Notificación de Windows (bandeja)</option>
     </select>
   </label>
-  <button id="btn-save-bat" class="btn" onclick={saveBattery}>Guardar alerta</button>
-  <button id="btn-test-bat" class="btn ghost" onclick={cmd.testBatteryAlert}>Probar apariencia</button>
-  <div class="muted small">Avisa una vez por ciclo de carga, solo cargando. Vuelve a avisar cuando baja
-    del segundo valor. «Probar» muestra el aspecto sin fingir un nivel real. Notificar no detiene la
-    carga física.</div>
+  <div class="toolbar" style="margin-top:8px">
+    <button id="btn-save-bat" class="btn" onclick={saveBattery}>Guardar alerta</button>
+    <button id="btn-test-bat" class="btn ghost" onclick={cmd.testBatteryAlert}>Probar apariencia</button>
+  </div>
+  <div class="muted small">«Probar» muestra el aspecto del aviso de carga sin fingir un nivel real.
+    Notificar no detiene la carga física.</div>
 </Card>
 
 <Card title="⊞ Integración con Windows">
@@ -154,8 +210,9 @@
   <label class="fld"><input type="checkbox" id="cfg-adaptive" bind:checked={app.cfg.adaptivePerf}
     onchange={() => cmd.setAdaptivePerf(!!app.cfg.adaptivePerf)}> Reducir actividad en segundo plano, pantalla completa o ahorro de energía</label>
   <div class="muted small">Primer plano: el intervalo que elijas. Sin foco: mínimo 3 s. Oculto, minimizado,
-    bloqueado o con otra app a pantalla completa: 5 s y motor de interfaz suspendido. El resto de avisos
-    (batería) sigue funcionando.</div>
+    bloqueado o con otra app a pantalla completa: 5 s y la interfaz deja de recibir lecturas. El motor
+    WebView2 no se suspende ni se colapsa: al volver, la ventana se repinta al instante (sin pantallas
+    negras). Los avisos de batería siguen funcionando.</div>
   <div class="toolbar" style="margin-top:8px">
     <button id="btn-win-colors" class="btn ghost" onclick={() => cmd.openWindowsSettings("colors")}>🎨 Colores de Windows</button>
     <button id="btn-win-battery" class="btn ghost" onclick={() => cmd.openWindowsSettings("battery")}>🔋 Ahorro de energía</button>
@@ -167,14 +224,41 @@
     onchange={() => cmd.setStartMinimized(!!app.cfg.startMinimized)}> Iniciar minimizado en la bandeja</label>
   <label class="fld"><input type="checkbox" id="cfg-startup" checked={!!app.cfg.startWithWindows}
     onchange={toggleStartup}> Iniciar con Windows (desactivado por defecto)</label>
-  <div class="muted small">TempPanel sigue monitorizando minimizado (con el motor de interfaz suspendido:
-    menos RAM). Cerrar la ventana minimiza a la bandeja; usa el menú de la bandeja para salir.</div>
+  <div class="muted small">TempPanel sigue monitorizando minimizado (la interfaz deja de actualizarse:
+    menos CPU y RAM; al volver se recupera al instante). Cerrar la ventana minimiza a la bandeja; usa el
+    menú de la bandeja para salir.</div>
 </Card>
 
 <Card title="Mini ventana flotante">
-  <div class="muted small">Elige qué series dibuja el minigráfico (también conmutables con clic en la
-    leyenda de la mini ventana).</div>
-  <div class="toolbar" style="margin-top:10px">
+  <div class="muted small">Elige el dato que quieres ver en grande y hasta cuatro datos secundarios.
+    FPS se refresca cada segundo; el minigráfico conserva sus propias series, conmutables también desde su leyenda.</div>
+
+  <div class="group-title">Dato principal</div>
+  <label class="fld">Mostrar en grande:
+    <select id="cfg-mini-primary" value={miniLayout.primary} onchange={onPrimary}>
+      {#each MINI_METRICS as m (m.k)}
+        <option value={m.k}>{m.l}</option>
+      {/each}
+    </select>
+  </label>
+
+  <div class="group-title">Datos secundarios <span class="muted small">(máx. 4)</span></div>
+  <div class="toolbar" id="mini-secondary-chips">
+    {#each MINI_METRICS as m (m.k)}
+      <label class="chip" class:on={miniLayout.secondary.includes(m.k)}
+             class:disabled={m.k === miniLayout.primary} id="chip-mini-sec-{m.k}">
+        <input type="checkbox" checked={miniLayout.secondary.includes(m.k)}
+               disabled={m.k === miniLayout.primary}
+               onchange={() => toggleSecondary(m.k)}>
+        <span class="dotchip" style="background:{m.c}"></span>{m.l}
+      </label>
+    {/each}
+  </div>
+  <div class="muted small">En tamaño compacto se ven 2; al ampliar, hasta 4. Un sensor ausente se muestra
+    como «—» (nunca un valor inventado).</div>
+
+  <div class="group-title">Series del minigráfico</div>
+  <div class="toolbar" id="mini-series-chips">
     {#each MINI_KEYS as m (m.k)}
       <label class="chip" class:on={mini[m.k]} id="chip-mini-{m.k}">
         <input type="checkbox" bind:checked={mini[m.k]} onchange={postMini}>
@@ -183,13 +267,13 @@
     {/each}
   </div>
   <label class="fld"><input type="checkbox" id="mini-expanded" bind:checked={mini.expanded}
-    onchange={postMini}> Abrir en tamaño ampliado (con chips y más gráfico)</label>
+    onchange={postMini}> Abrir en tamaño ampliado (más datos y más gráfico)</label>
   <div class="toolbar" style="margin-top:6px">
     <button id="btn-mini-open" class="btn ghost" onclick={cmd.openMini}>🗔 Abrir mini ventana</button>
     <button id="btn-mini-reset-pos" class="btn ghost" onclick={cmd.resetMiniPos}>Centrar de nuevo</button>
   </div>
   <div class="muted small">La posición de la mini ventana se guarda sola. Botón ⤢ dentro de ella para
-    ampliar/reducir.</div>
+    ampliar o reducir; clic derecho abre el menú para configurarla.</div>
 </Card>
 
 <Card title="Apariencia">
@@ -208,14 +292,17 @@
 <Card title="Ajustes">
   <button id="btn-reset" class="btn ghost" onclick={resetAll}>Restablecer ajustes</button>
   <div class="muted small">Vuelve a los valores predeterminados.</div>
+  <button id="btn-reload-ui" class="btn ghost" style="margin-top:8px" onclick={cmd.reloadUi}>↻ Recargar interfaz</button>
+  <div class="muted small">Si la interfaz quedara en blanco o negra, recárgala sin cerrar la app.
+    No cambia ningún ajuste ni ninguna lectura.</div>
   <button id="btn-logs" class="btn ghost" style="margin-top:8px" onclick={cmd.openLogs}>📂 Abrir carpeta de registros</button>
 </Card>
 
 <Card title="Permisos">
   <Kv rows={[{ k: "Modo actual", v: app.snap?.meta?.isAdmin ? "Administrador (elevado)" : "Usuario estándar" }]} />
   <button id="btn-admin" class="btn ghost" onclick={restartAdmin}>Reiniciar como administrador</button>
-  <div class="muted small">Algunos sensores requieren permisos elevados. Solo úsalo si faltan lecturas
-    y entiendes por qué.</div>
+  <div class="muted small">Algunos sensores y la captura de FPS requieren permisos elevados o pertenecer al grupo de Windows
+    Performance Log Users. Si FPS no está disponible, reinicia TempPanel como administrador.</div>
 </Card>
 
 <Card title="Privacidad y archivos locales">
@@ -246,3 +333,4 @@
     onchange={() => cmd.setAutoUpdates(!!app.cfg.autoCheckUpdates)}> Comprobar automáticamente al abrir
     (usa Internet solo para esto)</label>
 </Card>
+</div>

@@ -1,26 +1,50 @@
-# Build + Publish TempPanel (ejecutar cuando .NET SDK esté instalado)
-# Uso: powershell -ExecutionPolicy Bypass -File C:\tempanel\build.ps1
+# Build and package the local TempPanel 4.0.0 release.
+# Usage: powershell -ExecutionPolicy Bypass -File C:\tempanel\build.ps1
 
 $ErrorActionPreference = "Stop"
 $proj = "C:\tempanel\TempPanel\TempPanel.csproj"
-$publishDir = "C:\tempanel\TempPanel\bin\publish\win-x64"
+$webDir = "C:\tempanel\TempPanel\Web"
+$publishDir = "C:\tempanel\publish\v4.0.0"
+$dotnet = "C:\Program Files\dotnet\dotnet.exe"
+$iscc = "C:\Users\LENOVO\AppData\Local\Programs\Inno Setup 6\ISCC.exe"
+$setup = "C:\tempanel\TempPanel\InnoSetup\setup.iss"
 
-Write-Host "== Restaurando dependencias ==" -ForegroundColor Cyan
-dotnet restore $proj
+if (!(Test-Path $dotnet)) { throw "dotnet.exe not found: $dotnet" }
+if (!(Test-Path $iscc)) { throw "Inno Setup not found: $iscc" }
 
-Write-Host "== Compilando Release ==" -ForegroundColor Cyan
-dotnet build $proj -c Release --no-restore
+Write-Host "== Building the Svelte interface ==" -ForegroundColor Cyan
+Push-Location $webDir
+try {
+  npm run build
+  if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
+}
+finally { Pop-Location }
 
-Write-Host "== Publicando autocontenido win-x64 (single-file) ==" -ForegroundColor Cyan
-dotnet publish $proj -c Release -r win-x64 --self-contained true `
+Write-Host "== Restoring dependencies ==" -ForegroundColor Cyan
+& $dotnet restore $proj
+if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed" }
+
+Write-Host "== Building app ==" -ForegroundColor Cyan
+& $dotnet build $proj -c Release --no-restore -m:1
+if ($LASTEXITCODE -ne 0) { throw "dotnet build failed" }
+
+Write-Host "== Publishing self-contained win-x64 ==" -ForegroundColor Cyan
+& $dotnet publish $proj -c Release -r win-x64 --self-contained true -m:1 `
   /p:PublishSingleFile=true `
   /p:IncludeNativeLibrariesForSelfExtract=true `
   /p:EnableWindowsTargeting=true `
   -o $publishDir
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 
-Write-Host ""
-Write-Host "== Verificando artefactos ==" -ForegroundColor Cyan
-Get-ChildItem $publishDir | Format-Table Name, Length
 $exe = Join-Path $publishDir "TempPanel.exe"
-if (Test-Path $exe) { Write-Host "OK: $exe" -ForegroundColor Green }
-else { Write-Host "FALLO: no se generó TempPanel.exe" -ForegroundColor Red; exit 1 }
+$presentMon = Join-Path $publishDir "Tools\PresentMon-2.6.0-x64.exe"
+if (!(Test-Path $exe)) { throw "Published executable missing: $exe" }
+if (!(Test-Path $presentMon)) { throw "PresentMon missing from publish output: $presentMon" }
+
+Write-Host "== Building the v4.0.0 installer ==" -ForegroundColor Cyan
+& $iscc "/DPublishDir=$publishDir" $setup
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
+
+Write-Host "Release ready:" -ForegroundColor Green
+Write-Host $exe
+Write-Host "C:\tempanel\dist\TempPanel-Setup-x64-v4.0.0.exe"

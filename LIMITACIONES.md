@@ -1,4 +1,4 @@
-# Limitaciones conocidas — TempPanel 3.0.0
+# Limitaciones conocidas — TempPanel 4.0.0
 
 Verificadas en Lenovo IdeaPad Slim 3 15IRH10 (i7-13620H, 24 GB, Intel UHD)
 con Windows 11 Pro (build 26200).
@@ -29,7 +29,8 @@ con Windows 11 Pro (build 26200).
    transparencia real (cristal) usa el control con composición de WebView2 y el
    acrílico de Windows 11; si el sistema no lo soporta (o falla al inicializar),
    la app pasa sola al modo opaco y avisa en el registro. Nunca deja la ventana
-   en negro (bug corregido en 2.5.1).
+   en negro: desde 3.1.0 la app no suspende WebView2 al ocultar/restaurar, vigila
+   un latido de la interfaz y la recupera si deja de responder.
 6. **Aviso de SmartScreen**: el instalador no está firmado con un certificado de
    pago, así que al abrirlo desde el navegador puede aparecer «Windows protegió
    tu PC» (Más información → Ejecutar de todos modos). Descargándolo desde la
@@ -46,12 +47,14 @@ con Windows 11 Pro (build 26200).
    acrílico no está disponible) la app usa el tema oscuro sólido, con las
    mismas funciones. El cristal translúcido y las esquinas redondeadas son
    característica de Windows 11.
-10. **Consumo (MEJORADO en 2.5.0 y 3.0.0)**: con la GUI abierta el conjunto de
-    trabajo depende del sistema (autocontenida + WebView2) y se ve en
+10. **Consumo (MEJORADO en 2.5.0, 3.0.0 y 3.1.0)**: con la GUI abierta el
+    conjunto de trabajo depende del sistema (autocontenida + WebView2) y se ve en
     **Resumen → Sistema → «Memoria de la app»**. Al minimizar, ocultar a la
     bandeja, abrir la mini ventana, bloquear la sesión o tener otra app a
-    pantalla completa, el motor WebView2 se **suspende** (CPU en reposo y
-    memoria liberada) y los sensores pasan a 5 s; sin foco visible, mínimo 3 s.
+    pantalla completa, la interfaz deja de recibir lecturas y WebView2 pasa a
+    modo de bajo consumo (CPU en reposo y memoria reducida) y los sensores pasan
+    a 5 s; sin foco visible, mínimo 3 s. Desde 3.1.0 **no** se suspende el motor
+    WebView2 (esa suspensión causaba pantallas negras al restaurar).
     En primer plano se respeta el intervalo elegido. La reducción adaptativa se
     puede desactivar en **Configuración → Integración con Windows**.
     La lista completa de sensores solo se lee cuando «Todos los sensores» está
@@ -60,13 +63,21 @@ con Windows 11 Pro (build 26200).
 11. **Almacenamiento**: `MSStorageDriver_FailurePredictData` sin instancias y
     `Get-StorageReliabilityCounter` no disponible en este equipo; no hay fuente
     de temperatura de disco sin drivers de terceros.
-12. **Mini ventana (v2.3.5)**: series conmutables, tamaño ampliado y posición
-    persistente. La posición se guarda al mover/cerrar; si cambia el número de
-    monitores, se recoloca sola para no quedar fuera de pantalla.
-13. **Notificación de batería**: solo avisa; no limita la carga física (sin método
-    seguro/verificable para este modelo). No probada con carga real al 80 % (la
-    batería estaba descargando durante las pruebas); lógica verificada con
-    pruebas automatizadas + ventana OK verificada por automatización UIA.
+12. **Mini ventana (v4.0.0)**: dato principal y hasta 4 secundarios elegibles
+    entre 10 métricas reales; en compacto se ven 2 y al ampliar hasta 4. FPS se
+    mide con PresentMon sobre frames mostrados; requiere permiso de captura ETW
+    (administrador o Performance Log Users). Si Windows lo deniega queda como
+    «No disponible». Series del minigráfico conmutables, tamaño ampliado y
+    posición persistente. La posición se guarda al mover/cerrar; si cambia el
+    número de monitores, se recoloca sola para no quedar fuera de pantalla. Un
+    sensor ausente se muestra como «—» (nunca un valor inventado).
+13. **Notificaciones de batería**: la app avisa al llegar al umbral de carga, al
+    desconectar el cargador y al bajar del umbral de batería baja; solo avisa,
+    no limita la carga física (sin método seguro/verificable para este modelo).
+    El aviso de batería baja se rearma al cargar o al superar el umbral + 5. La
+    lógica está cubierta por pruebas automatizadas; la ventana OK se verificó por
+    automatización UIA. No se probó una descarga real completa durante el
+    desarrollo.
 14. **Atajo global Ctrl+Alt+T (v3.0.0)**: si otra aplicación ya lo usa, Windows
     no lo concede; Configuración → Integración con Windows muestra el estado
     real («No registrado») y se puede desactivar. Como cualquier atajo de
@@ -97,3 +108,14 @@ con Windows 11 Pro (build 26200).
 20. **Ventana mínima 820×560 (v3.0.0)**: por debajo de 980 px de ancho la barra
     lateral pasa a iconos para no recortar el contenido; no se admite una
     ventana más pequeña que 820×560 (evita gráficas ilegibles).
+21. **Pantalla negra intermitente (v3.1.0)**: el fallo se atribuyó a suspender y
+    colapsar WebView2 al ocultar/restaurar. La corrección evita esa suspensión,
+    pausa los envíos, usa bajo consumo de memoria y añade un latido de 5 s con
+    recuperación automática a los 20 s (máximo una recarga cada 120 s). Si la
+    interfaz se quedara en blanco, **Configuración → Recargar interfaz** la
+    reinicia sin cerrar la app. No se ha reproducido el fallo original de forma
+    determinista, así que la corrección es preventiva y se valida con el latido.
+22. **Latido y recuperación (v3.1.0)**: el latido mide la interfaz, no los
+    sensores. Un equipo muy cargado puede retrasar un latido; el margen de 20 s
+    evita recargas por simples picos. La recarga no reinicia los sensores ni
+    pierde la configuración; el historial en memoria sí se reinicia.

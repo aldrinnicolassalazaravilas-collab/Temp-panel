@@ -61,6 +61,14 @@ public sealed class GpuData
     public string? Note { get; set; }
 }
 
+/// <summary>FPS reales presentados por la aplicación con actividad reciente.</summary>
+public sealed class FrameRateData
+{
+    public double? FramesPerSecond { get; set; }
+    public string? ProcessName { get; set; }
+    public string Status { get; set; } = "No disponible";
+}
+
 public sealed class MemoryData
 {
     public double? TotalMb { get; set; }
@@ -191,6 +199,7 @@ public sealed class Snapshot
     public string TimestampLocal { get; set; } = "";
     public CpuData Cpu { get; set; } = new();
     public GpuData Gpu { get; set; } = new();
+    public FrameRateData FrameRate { get; set; } = new();
     public MemoryData Memory { get; set; } = new();
     public BatteryData Battery { get; set; } = new();
     public List<FanData> Fans { get; set; } = new();

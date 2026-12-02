@@ -96,6 +96,7 @@ function makeSnap(i) {
       coresPhysical: 10, coresLogical: 16
     },
     gpu: { name: 'Intel UHD', temp: i === 2 ? null : 48.0, tempSource: i === 2 ? null : 'GPU Temperature (test)', load: 6.5, clock: 1200, memoryUsedMb: null, available: true, note: null },
+    frameRate: { framesPerSecond: 60, processName: 'TestGame', status: 'Frames mostrados en el último segundo.' },
     memory: { totalMb: 24237, usedMb: 18916, availableMb: 5321, percentUsed: 78.0, source: 'test' },
     battery: {
       present: true, percent: 79.7, status: 'Cargando · retenida por el equipo', charging: true,
@@ -132,7 +133,9 @@ function check(name, ok) {
   send('config', {
     refreshMs: 2000, cpuWarnTemp: 85, cpuCritTemp: 95, gpuWarnTemp: 80, gpuCritTemp: 90,
     preferredCpuSensor: 'auto', unit: 'C', glass: true, miniSeries: 'cpu,temp,bat,ram,gpu',
-    miniExpanded: false, firstRun: true, version: '3.0.0',
+    miniPrimary: 'cpu_temp', miniSecondary: 'cpu_load,fps', configSchema: 4,
+    batteryUnplug: true, batteryLow: true, batteryLowPct: 20,
+    miniExpanded: false, firstRun: true, version: '4.0.0',
     adaptivePerf: true, hotkeyEnabled: true, taskbarBadge: true, effectiveMs: 2000, perf: 'normal',
     os: {
       name: 'Windows 11 24H2', build: 26200, win11: true, accent: '#f472b6', theme: 'light',
@@ -156,6 +159,9 @@ function check(name, ok) {
   await flush(40);
   check('v3: hover nativo se retira', !doc.getElementById('win-max').classList.contains('os-hover'));
   check('navegación con 10 páginas', doc.querySelectorAll('.nav-btn').length === 10);
+  check('barra lateral: 3 grupos', doc.querySelectorAll('.nav-group').length === 3);
+  check('barra superior: resumen rápido', doc.querySelectorAll('#quick-stats .qs').length >= 4);
+  check('barra superior: versión 4.0.0', has('#sidebar', 'v4.0.0'));
   check('resumen: temperatura CPU', has('#summary-cards', '58.7'));
   check('resumen: medidor SVG', !!doc.querySelector('#summary-cards svg.gauge path.arc'));
   check('resumen: anillo de batería 79.7 %', has('#summary-cards', '79.7'));
@@ -194,9 +200,12 @@ function check(name, ok) {
   check('cpu: selector con sensorOptions', !!sel && sel.textContent.includes('CPU Core #1'));
 
   // ---- GPU ----
+  send('frameRate', { framesPerSecond: 72, processName: 'TestGame', status: 'Frames mostrados en el último segundo.' });
+  await flush(40);
   clickPage('gpu');
   await flush(80);
   check('gpu: temperatura 48.0', has('#gpu-cards', '48.0'));
+  check('gpu: FPS actualiza por mensaje ligero', has('#page-gpu', 'FPS mostrados') && has('#page-gpu', '72') && has('#page-gpu', 'Proceso: TestGame'));
   check('gpu: sesión (mín. 45.0)', has('#page-gpu', '45.0'));
 
   // ---- RAM ----
@@ -288,7 +297,13 @@ function check(name, ok) {
   // ---- Configuración ----
   clickPage('config');
   await flush(80);
-  check('config: chips de mini ventana', doc.querySelectorAll('#page-config .chip').length === 5);
+  check('config: series del minigráfico (5)', doc.querySelectorAll('#mini-series-chips .chip').length === 5);
+  check('config: datos secundarios de mini (10)', doc.querySelectorAll('#mini-secondary-chips .chip').length === 10);
+  check('config: dato principal de mini', doc.getElementById('cfg-mini-primary')?.value === 'cpu_temp');
+  check('config: FPS visible por defecto en la mini', doc.getElementById('chip-mini-sec-fps')?.classList.contains('on'));
+  check('config: aviso de descarga', !!doc.getElementById('cfg-bat-unplug'));
+  check('config: batería baja y umbral', !!doc.getElementById('cfg-bat-low') && !!doc.getElementById('cfg-bat-low-pct'));
+  check('config: recargar interfaz', !!doc.getElementById('btn-reload-ui'));
   check('config: versión y dependencias', has('#page-config', 'Svelte'));
   check('config: transparencia ajustable', !!doc.getElementById('cfg-alpha'));
   check('config: integración con Windows', has('#page-config', 'Integración con Windows'));
@@ -315,7 +330,9 @@ function check(name, ok) {
     'resetSettings', 'openLogs', 'restartAdmin', 'checkUpdates', 'downloadUpdate', 'retryLaunch',
     'setHvci', 'rebootNow', 'defenderStatus', 'defenderAdd', 'defenderRemove',
     // v3.0.0
-    'setHotkey', 'setTaskbarBadge', 'setAdaptivePerf', 'health', 'openWindowsSettings'];
+    'setHotkey', 'setTaskbarBadge', 'setAdaptivePerf', 'health', 'openWindowsSettings',
+    // v3.1.0
+    'setMiniLayout', 'reloadUi', 'ping'];
   const missing = CMDS.filter((c) => !js.includes(c));
   check('protocolo completo (' + CMDS.length + ' comandos)', missing.length === 0);
   if (missing.length) console.log('   faltan: ' + missing.join(', '));

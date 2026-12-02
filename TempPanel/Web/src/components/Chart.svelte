@@ -89,19 +89,29 @@
 
     const g = scaleOf(values, w, h);
     const col = color || "#22d3ee";
-    if (!g) {
-      ctx.fillStyle = "#94a7c9";
-      ctx.font = '13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("Esperando datos… (sin lecturas ficticias)", 16, h / 2);
-      return;
-    }
 
-    // Rejilla sutil
+    // Rejilla sutil (también en el estado vacío: la gráfica nunca parece rota)
     ctx.strokeStyle = "rgba(148,163,184,.10)";
     ctx.lineWidth = 1;
     for (let k = 1; k <= 3; k++) {
       const gy = PAD_TOP + (h - PAD_TOP - PAD_BOTTOM) * k / 4;
       ctx.beginPath(); ctx.moveTo(PAD_X, gy); ctx.lineTo(w - PAD_X, gy); ctx.stroke();
+    }
+
+    if (!g) {
+      ctx.strokeStyle = "rgba(148,163,184,.20)";
+      ctx.setLineDash([4, 7]);
+      ctx.beginPath(); ctx.moveTo(PAD_X, h / 2); ctx.lineTo(w - PAD_X, h / 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#9fb2d4";
+      ctx.font = '12.5px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("Recopilando lecturas reales…", w / 2, h / 2 - 4);
+      ctx.fillStyle = "#667c9f";
+      ctx.font = '10.5px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("Sin datos ficticios: esperando al sensor", w / 2, h / 2 + 14);
+      ctx.textAlign = "start";
+      return;
     }
 
     // Umbrales informativos (discontinuos)

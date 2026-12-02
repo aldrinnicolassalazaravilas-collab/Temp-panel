@@ -9,15 +9,16 @@ sólido. Funciona 100 % en local, sin Internet.
 
 ## Instalar (sin programar nada)
 
-1. Haz doble clic en `TempPanel-Setup-x64.exe` (carpeta `dist/`).
+1. Haz doble clic en `TempPanel-Setup-x64-v4.0.0.exe` (carpeta `dist/`).
 2. Elige la carpeta → marca «icono en el escritorio» si lo quieres → Instalar → Finalizar.
 3. Abre **TempPanel** desde el escritorio o el menú Inicio.
 
 No necesitas instalar .NET (autocontenida) ni abrir PowerShell o VS Code.
 Si falta WebView2, el instalador te muestra el enlace oficial de Microsoft.
 
-> Desde la v1.3.0 TempPanel pide elevación al arrancar (autorizado por el
-> usuario): sin permisos de administrador no hay temperaturas en este equipo.
+> TempPanel puede ejecutarse como usuario estándar. Algunos sensores y la captura
+> de FPS requieren elevación o pertenecer al grupo de Windows Performance Log Users;
+> Configuración → Permisos permite reiniciarlo como administrador.
 
 ## Qué verás
 
@@ -25,7 +26,9 @@ Si falta WebView2, el instalador te muestra el enlace oficial de Microsoft.
 - **CPU**: modelo, temperatura del paquete y por núcleo (si el equipo las expone),
   carga total y por núcleo/hilo, frecuencia, potencia, margen a TjMax y
   estadísticas de sesión (mín/máx/promedio).
-- **GPU**: Intel UHD integrada (temperatura solo si existe sensor real).
+- **GPU**: sensores reales disponibles y FPS mostrados por la aplicación gráfica
+  activa. El contador usa PresentMon; si Windows bloquea ETW, reinicia TempPanel
+  como administrador.
 - **RAM**: total, usada, disponible y %.
 - **Batería**: nivel con **1 decimal** calculado con las capacidades reales del
   firmware (mWh, el mismo dato que usa Windows pero sin redondear a entero),
@@ -45,11 +48,47 @@ Si falta WebView2, el instalador te muestra el enlace oficial de Microsoft.
 - **Historial**: 60 s / 5 min / 15 min / 30 min, mín/máx/promedio, pausar,
   exportar CSV (siempre en °C), guardar sesión, limpiar.
 - **Configuración**: intervalo 1–10 s, °C/°F, umbrales térmicos (85/95 CPU por
-  defecto, con histéresis), alerta de batería, inicio con Windows (off por
+  defecto, con histéresis), alerta de batería, aviso al desconectar el cargador
+  y de batería baja, datos de la mini ventana, inicio con Windows (off por
   defecto), iniciar minimizado, restablecer ajustes, versión.
 
 > «No disponible» significa que tu hardware no publica ese sensor. Nunca se
 > muestran cifras inventadas.
+
+## Novedades v4.0.0 — mini FPS, retorno fluido e inicio confiable
+
+- **FPS en la mini ventana**: CPU temperatura sigue como dato grande y ahora FPS
+  aparece por defecto junto con la carga CPU. Configuración permite elegir el
+  dato principal y hasta cuatro secundarios entre las diez métricas; FPS se
+  actualiza cada segundo.
+- **Restauración sin recargas repetidas**: las lecturas de hardware corren fuera
+  del hilo de la ventana, las solicitudes simultáneas se agrupan y el vigilante
+  de WebView da tiempo a que vuelva el latido después de mostrarla.
+- **Inicio con Windows confiable**: se registra para la cuenta actual y la
+  limpieza de tareas antiguas corre en segundo plano. Se activa desde
+  Configuración → Inicio y bandeja.
+
+## Novedades v3.1.0 — mini ventana a tu medida y avisos de batería
+
+- **Mini ventana configurable**: elige el dato principal (se muestra en grande) y
+  hasta **4 datos secundarios** entre 10 métricas reales (temperatura, carga y
+  potencia de CPU; GPU; FPS; RAM; batería; autonomía; rango de la sesión). En tamaño
+  compacto se ven 2 y al ampliar hasta 4. Se cambia en Configuración → Mini
+  ventana flotante o con clic derecho sobre la propia mini ventana.
+- **Aviso al desconectar el cargador**: notifica cuando el equipo pasa de estar
+  cargando a descargarse. No se repite hasta que vuelvas a enchufarlo.
+- **Aviso de batería baja**: avisa una sola vez por descarga al bajar del umbral
+  (20 % por defecto, ajustable entre 5 y 40 %). Se rearma al cargar o al superar
+  el umbral + 5 puntos. Ambos avisos se pueden desactivar por separado.
+- **Pantalla en negro corregida**: la app ya no suspende WebView2 al ocultar y
+  restaurar la ventana. Ahora pausa el envío de lecturas, usa el modo de bajo
+  consumo de memoria de WebView2 y vigila un latido de la interfaz; si deja de
+  responder, la recupera sola. También hay un botón **Recargar interfaz** en
+  Configuración.
+- **Interfaz refinada, misma identidad**: cabecera con mini-resumen de CPU, GPU,
+  RAM y batería; barra lateral agrupada (Monitor / Datos / Sistema); tarjetas del
+  Resumen con tendencia y estado; Configuración en dos columnas y estados vacíos
+  más claros. Todo sigue siendo Svelte 5 local, sin CDN.
 
 ## Novedades v3.0.0 — más integración con Windows, menos consumo
 
@@ -92,10 +131,11 @@ Si falta WebView2, el instalador te muestra el enlace oficial de Microsoft.
   minimizar / maximizar / cerrar.
 - **Sin Windows 11 no se rompe nada**: la app detecta si el cristal está
   disponible y, si no, usa el mismo diseño en tema oscuro sólido.
-- **Menos RAM**: al minimizar, ocultar a la bandeja o usar la mini ventana, el
-  motor de la interfaz (WebView2) se **suspende** y libera memoria; los
-  sensores siguen midiendo. Además, la lista completa de sensores solo se lee
-  cuando abres «Todos los sensores».
+- **Menos RAM**: al minimizar, ocultar a la bandeja o usar la mini ventana, la
+  interfaz deja de recibir lecturas y WebView2 pasa a modo de bajo consumo; los
+  sensores siguen midiendo. Desde v3.1.0 **no** se suspende el motor (esa
+  suspensión causaba pantallas negras al restaurar). Además, la lista completa
+  de sensores solo se lee cuando abres «Todos los sensores».
 - **Precisión térmica**: se descartan lecturas imposibles (0 °C, negativas o
   superiores a 130 °C) que algunos drivers devuelven como «fantasma», en lugar
   de mostrarlas como si fueran reales.
@@ -127,13 +167,18 @@ Si falta WebView2, el instalador te muestra el enlace oficial de Microsoft.
 - **Avisos flotantes** para acciones (copiar resumen, guardar, exportar) en
   lugar de ventanas de diálogo, y pestañas que se deslizan con transición.
 
-## Alerta de batería al 80 % (prioritaria)
+## Alertas de batería (carga, descarga y batería baja)
 
-Mientras TempPanel se ejecuta (incluso minimizado), vigila la batería cada
-15 s. Al llegar al umbral cargando, muestra «TempPanel — Batería al 80 %»
-(ventana con botón **OK** o notificación de Windows, a elegir) y no repite
-hasta un nuevo ciclo (reactivación bajo el 75 %). Notificar **no** detiene la
-carga física: ningún método seguro existe para este modelo, así que solo avisa.
+Mientras TempPanel se ejecuta (incluso minimizado), vigila la batería cada 15 s.
+Al llegar al umbral cargando, muestra «TempPanel — Batería al 80 %» (ventana con
+botón **OK** o notificación de Windows, a elegir) y no repite hasta un nuevo
+ciclo (reactivación bajo el 75 %).
+
+Desde v3.1.0 también avisa **al desconectar el cargador** (una vez por transición)
+y **cuando la batería baja del umbral** configurable (20 % por defecto, entre 5 y
+40 %). El aviso de batería baja se rearma al volver a cargar o al superar el
+umbral + 5 puntos. Notificar **no** detiene la carga física: ningún método seguro
+existe para este modelo, así que solo avisa.
 
 ## Bandeja del sistema
 
@@ -147,14 +192,16 @@ y el progreso de carga. En Ajustes hay botón para abrir la carpeta de registros
 ## Mini ventana
 
 Botón **Mini** (arriba a la derecha) o desde la bandeja: ventana flotante que se
-puede fijar encima de otras apps, con temperatura, carga, batería, RAM y GPU.
-Minigráfico suavizado con relleno degradado y **leyenda conmutable**: haz clic
-en cada serie (CPU/Temp/Bat/RAM/GPU) para mostrarla u ocultarla. Botón **⤢**
-para **ampliar o reducir**: en tamaño ampliado aparecen chips con RAM, GPU,
-potencia y el rango térmico de la sesión, y el gráfico crece. La posición se
-guarda sola y «Configuración → Mini ventana flotante» permite elegir las
-series, el tamaño inicial y recentrarla. Arrastrable, sin robar el foco:
-sigue visible mientras usas otras aplicaciones.
+puede fijar encima de otras apps. Desde v3.1.0 eliges qué se muestra: un **dato
+principal** en grande y hasta **4 secundarios** (temperatura/carga/potencia de
+CPU, GPU, RAM, batería, autonomía o rango de la sesión). En tamaño compacto se
+ven 2 secundarios; al ampliar, hasta 4. Minigráfico suavizado con relleno
+degradado y **leyenda conmutable**: haz clic en cada serie (CPU/Temp/Bat/RAM/GPU)
+para mostrarla u ocultarla. Botón **⤢** para **ampliar o reducir**. La posición
+se guarda sola y «Configuración → Mini ventana flotante» (o el clic derecho en la
+mini ventana) permite elegir los datos, las series, el tamaño inicial y
+recentrarla. Arrastrable, sin robar el foco: sigue visible mientras usas otras
+aplicaciones.
 
 ## Desinstalar
 
@@ -186,11 +233,11 @@ Panel de control → Programas → TempPanel → Desinstalar. Solo borra lo suyo
 - Interfaz: `cd TempPanel\Web` → `npm install` (solo la primera vez) →
   `npm run build`. El resultado se commitea en `TempPanel/Frontend/`, así que
   **publicar la app no necesita Node**.
-- Comprobaciones: `node uitest\run.js` (71 pruebas DOM reales sobre el bundle,
+- Comprobaciones: `node uitest\run.js` (83 pruebas DOM reales sobre el bundle,
   con JSDOM), `node uitest\preview.js` (genera `Frontend/_preview.html` con el
   puente emulado y datos reales del `--selftest`), `node uitest\csslint.js`
   (paréntesis desbalanceados en CSS, error silencioso clásico).
-- `dotnet test TempPanel.sln -c Release` (86 pruebas) · publish autocontenido
+- `dotnet test TempPanel.sln -c Release` (104 pruebas) · publish autocontenido
   win-x64 · `--selftest` escribe `%TEMP%\temppanel-selftest.json` sin GUI ·
   `--uicheck` abre la ventana real y verifica interfaz + cristal + sensores.
 - Instalador: `TempPanel/InnoSetup/setup.iss` (Inno Setup 6).
