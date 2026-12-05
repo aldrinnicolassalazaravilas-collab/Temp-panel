@@ -22,13 +22,15 @@ public sealed class CheckResult
 {
     public UpdateInfo? Info { get; set; }
     public bool NoReleases { get; set; }
+    public bool Error { get; set; }
 }
 
 public static class UpdateService
 {
     public const string RepoOwner = "aldrinnicolassalazaravilas-collab";
     public const string RepoName = "Temp-panel";
-    public const string AssetSuffix = "TempPanel-Setup-x64.exe";
+    public const string AssetPrefix = "TempPanel-Setup-x64";
+    public const string LegacyAssetName = AssetPrefix + ".exe";
 
     private static readonly HttpClient Http = new()
     {
@@ -58,31 +60,45 @@ public static class UpdateService
             using var res = await Http.GetAsync(ApiUrl);
             if (res.StatusCode == System.Net.HttpStatusCode.NotFound)
                 return new CheckResult { NoReleases = true };
-            if (!res.IsSuccessStatusCode) return new CheckResult();
+            if (!res.IsSuccessStatusCode) return new CheckResult { Error = true };
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
             var root = doc.RootElement;
             string tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
             var ver = ParseTag(tag);
-            if (ver == null || !IsNewer(Current(), ver)) return new CheckResult();
-            string url = "";
-            if (root.TryGetProperty("assets", out var assets))
-            {
-                foreach (var a in assets.EnumerateArray())
-                {
-                    string name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-                    if (name.EndsWith(AssetSuffix, StringComparison.OrdinalIgnoreCase) &&
-                        a.TryGetProperty("browser_download_url", out var u))
-                    { url = u.GetString() ?? ""; break; }
-                }
-            }
-            if (string.IsNullOrEmpty(url)) return new CheckResult();
+            if (ver == null) return new CheckResult { Error = true };
+            if (!IsNewer(Current(), ver)) return new CheckResult();
+            string url = FindSetupUrl(root, tag);
+            if (string.IsNullOrEmpty(url)) return new CheckResult { Error = true };
             string notes = root.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
             return new CheckResult { Info = new UpdateInfo { Tag = tag, Version = ver, SetupUrl = url, Notes = notes } };
         }
         catch
         {
-            return new CheckResult(); // sin red o error: silencio, la app sigue local
+            return new CheckResult { Error = true }; // la app sigue local; la interfaz informa el fallo
         }
+    }
+
+    private static string FindSetupUrl(JsonElement release, string tag)
+    {
+        if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+            return "";
+
+        foreach (var asset in assets.EnumerateArray())
+        {
+            string name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+            if (!IsSetupAsset(name, tag)) continue;
+            if (asset.TryGetProperty("browser_download_url", out var u))
+                return u.GetString() ?? "";
+        }
+        return "";
+    }
+
+    public static bool IsSetupAsset(string name, string tag)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        string versionedName = $"{AssetPrefix}-{tag.Trim()}.exe";
+        return name.Equals(versionedName, StringComparison.OrdinalIgnoreCase) ||
+               name.Equals(LegacyAssetName, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Descarga el instalador a %TEMP% y lo lanza. El llamador cierra la app.</summary>

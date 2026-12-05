@@ -9,7 +9,7 @@ sólido. Funciona 100 % en local, sin Internet.
 
 ## Instalar (sin programar nada)
 
-1. Haz doble clic en `TempPanel-Setup-x64-v4.0.0.exe` (carpeta `dist/`).
+1. Haz doble clic en `TempPanel-Setup-x64-v4.0.1.exe` (carpeta `dist/`).
 2. Elige la carpeta → marca «icono en el escritorio» si lo quieres → Instalar → Finalizar.
 3. Abre **TempPanel** desde el escritorio o el menú Inicio.
 
@@ -54,6 +54,11 @@ Si falta WebView2, el instalador te muestra el enlace oficial de Microsoft.
 
 > «No disponible» significa que tu hardware no publica ese sensor. Nunca se
 > muestran cifras inventadas.
+
+## v4.0.1 — detección de actualizaciones
+
+El actualizador reconoce el nombre versionado del instalador publicado en GitHub y
+ya diferencia una comprobación fallida de una instalación al día.
 
 ## Novedades v4.0.0 — mini FPS, retorno fluido e inicio confiable
 

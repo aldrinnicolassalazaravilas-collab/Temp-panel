@@ -1440,7 +1440,11 @@ public partial class MainWindow : Window
             if (result.Info == null)
             {
                 // Sin novedad, sin releases o sin red: solo se informa si fue manual.
-                if (manual) SendUpdateStatus(result.NoReleases ? "noreleases" : "uptodate", null);
+                if (manual)
+                {
+                    string state = result.Error ? "error" : result.NoReleases ? "noreleases" : "uptodate";
+                    SendUpdateStatus(state, null);
+                }
                 return;
             }
             SendUpdateStatus("available", result.Info);

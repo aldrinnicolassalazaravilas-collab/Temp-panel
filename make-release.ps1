@@ -1,12 +1,12 @@
-# Crea el Release v4.0.0 en GitHub y sube el instalador como asset.
+# Crea el Release v4.0.1 en GitHub y sube el instalador como asset.
 # Usa la credencial ya guardada en el equipo (no pide ni muestra secretos).
-# Ejecutar cuando dist\TempPanel-Setup-x64-v4.0.0.exe sea el build final.
+# Ejecutar cuando dist\TempPanel-Setup-x64-v4.0.1.exe sea el build final.
 $ErrorActionPreference = "Stop"
 
 $owner = "aldrinnicolassalazaravilas-collab"
 $repo = "Temp-panel"
-$tag = "v4.0.0"
-$asset = "C:\tempanel\dist\TempPanel-Setup-x64-v4.0.0.exe"
+$tag = "v4.0.1"
+$asset = "C:\tempanel\dist\TempPanel-Setup-x64-v4.0.1.exe"
 
 if (-not (Test-Path $asset)) { Write-Output "FALTA asset: $asset"; exit 1 }
 
@@ -25,7 +25,7 @@ if (-not $rel) {
   Write-Output "Creando release $tag..."
   # [string] fuerza un String real: en PS 5.1 Get-Content -Raw adjunta propiedades
   # del proveedor y ConvertTo-Json serializaria {"value": ...} en vez del texto.
-  $notes = [string](Get-Content "C:\tempanel\release-notes-v4.0.0.md" -Raw -Encoding UTF8)
+  $notes = [string](Get-Content "C:\tempanel\release-notes-v4.0.1.md" -Raw -Encoding UTF8)
   $json = @{ tag_name = $tag; name = "TempPanel $tag"; draft = $false; prerelease = $false;
     body = $notes } | ConvertTo-Json
   # Enviar bytes UTF-8: con un string, PS 5.1 usa la codificación ANSI y los
@@ -36,13 +36,13 @@ if (-not $rel) {
 
 # 2. Subir asset (borra el anterior con mismo nombre si existe)
 foreach ($a in @($rel.assets)) {
-  if ($a.name -eq "TempPanel-Setup-x64-v4.0.0.exe") {
+  if ($a.name -eq "TempPanel-Setup-x64-v4.0.1.exe") {
     Write-Output "Borrando asset anterior..."
     Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$owner/$repo/releases/assets/$($a.id)" -Headers $H -TimeoutSec 30 | Out-Null
   }
 }
 $upUrl = ([string]$rel.upload_url).Split('{')[0]
-$upUrl = "${upUrl}?name=TempPanel-Setup-x64-v4.0.0.exe"
+$upUrl = "${upUrl}?name=TempPanel-Setup-x64-v4.0.1.exe"
 Write-Output "Subiendo instalador..."
 Add-Type -AssemblyName System.Net.Http
 $handler = New-Object System.Net.Http.HttpClientHandler

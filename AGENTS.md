@@ -17,7 +17,7 @@ Windows-only repo (WPF .NET 8 app + xUnit tests + Inno Setup installer). Shell t
 - `TempPanel/Frontend/` — salida de la interfaz que embebe el instalador (`index.html` + `assets/app.js` + `assets/style.css`) + `_preview.html` (vista previa de desarrollo, excluida del .csproj).
 - `TempPanel.Tests/` — xUnit: `BatteryTests.cs`, `HwinfoTests.cs` (synthetic SHM buffer), `PrecisionTests.cs` (tasas coherentes de batería y precisión), `SystemIntegrationTests.cs` (gobernador de rendimiento, pantalla completa, config v3), `PowerAndMiniTests.cs` (avisos de descarga/batería baja, catálogo de mini métricas, normalización de config). **107 casos**.
 - `uitest/` — arneses de la interfaz: `run.js` (DOM real con JSDOM sobre el bundle compilado, **83 comprobaciones**), `preview.js` (genera `Frontend/_preview.html` con el puente emulado y datos reales del selftest; `--demo-series` para revisar gráficas y `--page=config` para abrir otra página), `csslint.js` (detecta paréntesis desbalanceados en CSS).
-- Outputs: publish → `C:\tempanel\publish\<versión>\`; installer v4 → `C:\tempanel\dist\TempPanel-Setup-x64-v4.0.0.exe`.
+- Outputs: publish → `C:\tempanel\publish\<versión>\`; installer v4.0.1 → `C:\tempanel\dist\TempPanel-Setup-x64-v4.0.1.exe`.
 - Root `check-*.js` / `test-*.ps1` are throwaway verification harnesses run with `node` / `powershell -ExecutionPolicy Bypass -File`.
 
 ## Commands
@@ -29,9 +29,9 @@ node C:\tempanel\uitest\run.js                     # 83 comprobaciones DOM sobre
 node C:\tempanel\uitest\preview.js                 # genera Frontend\_preview.html (datos reales del selftest)
 node C:\tempanel\uitest\preview.js --demo-series --page=config   # vista previa con serie de ejemplo y otra página
 node C:\tempanel\uitest\csslint.js                 # CSS compilado + fuente, paréntesis balanceados
-C:\Program` Files\dotnet\dotnet.exe publish C:\tempanel\TempPanel\TempPanel.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o C:\tempanel\publish\v4.0.0
-& 'C:\Users\LENOVO\AppData\Local\Programs\Inno Setup 6\ISCC.exe' /DPublishDir=C:\tempanel\publish\v4.0.0 C:\tempanel\TempPanel\InnoSetup\setup.iss
-C:\tempanel\publish\v4.0.0\TempPanel.exe --selftest   # writes %TEMP%\temppanel-selftest.json, no GUI
+C:\Program` Files\dotnet\dotnet.exe publish C:\tempanel\TempPanel\TempPanel.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o C:\tempanel\publish\v4.0.1
+& 'C:\Users\LENOVO\AppData\Local\Programs\Inno Setup 6\ISCC.exe' /DPublishDir=C:\tempanel\publish\v4.0.1 C:\tempanel\TempPanel\InnoSetup\setup.iss
+C:\tempanel\publish\v4.0.1\TempPanel.exe --selftest   # writes %TEMP%\temppanel-selftest.json, no GUI
 & "C:\Program Files\dotnet\dotnet.exe" C:\tempanel\TempPanel\bin\Release\net8.0-windows10.0.17763.0\TempPanel.dll --uicheck   # ventana real sin elevar: 0 = interfaz + cristal + sensores (revisa el log)
 ```
 

@@ -18,7 +18,7 @@ export const app = $state({
     refreshMs: 2000, cpuWarnTemp: 85, cpuCritTemp: 95, gpuWarnTemp: 80, gpuCritTemp: 90,
     preferredCpuSensor: "auto", unit: "C", startMinimized: false, startWithWindows: false,
     glass: false, batteryEnabled: true, batteryThreshold: 80, batteryRearm: 75, batterySound: true,
-    batteryMode: "popup", batteryFull: true, version: "4.0.0", autoCheckUpdates: false, firstRun: false,
+    batteryMode: "popup", batteryFull: true, version: "4.0.1", autoCheckUpdates: false, firstRun: false,
     miniSeries: "cpu,temp,bat,ram,gpu", miniPrimary: "cpu_temp", miniSecondary: "cpu_load,fps",
     miniExpanded: false,
     batteryUnplug: true, batteryLow: true, batteryLowPct: 20,
@@ -241,7 +241,7 @@ function onUpdate(d) {
     st.text = "Se descargó pero no se pudo abrir el instalador (quizá el antivirus lo está revisando). Espera unos segundos y pulsa Reintentar, o ábrelo a mano desde tu carpeta temporal.";
     st.showRetry = true;
   }
-  else if (d.state === "error") st.text = "No se pudo comprobar (¿sin Internet o sin releases?).";
+  else if (d.state === "error") st.text = "No se pudo comprobar la actualización (sin Internet o publicación incompleta).";
 }
 
 export function onMessageDispatch(m) {

@@ -1,10 +1,10 @@
-# Build and package the local TempPanel 4.0.0 release.
+# Build and package the local TempPanel 4.0.1 release.
 # Usage: powershell -ExecutionPolicy Bypass -File C:\tempanel\build.ps1
 
 $ErrorActionPreference = "Stop"
 $proj = "C:\tempanel\TempPanel\TempPanel.csproj"
 $webDir = "C:\tempanel\TempPanel\Web"
-$publishDir = "C:\tempanel\publish\v4.0.0"
+$publishDir = "C:\tempanel\publish\v4.0.1"
 $dotnet = "C:\Program Files\dotnet\dotnet.exe"
 $iscc = "C:\Users\LENOVO\AppData\Local\Programs\Inno Setup 6\ISCC.exe"
 $setup = "C:\tempanel\TempPanel\InnoSetup\setup.iss"
@@ -41,10 +41,10 @@ $presentMon = Join-Path $publishDir "Tools\PresentMon-2.6.0-x64.exe"
 if (!(Test-Path $exe)) { throw "Published executable missing: $exe" }
 if (!(Test-Path $presentMon)) { throw "PresentMon missing from publish output: $presentMon" }
 
-Write-Host "== Building the v4.0.0 installer ==" -ForegroundColor Cyan
+Write-Host "== Building the v4.0.1 installer ==" -ForegroundColor Cyan
 & $iscc "/DPublishDir=$publishDir" $setup
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
 
 Write-Host "Release ready:" -ForegroundColor Green
 Write-Host $exe
-Write-Host "C:\tempanel\dist\TempPanel-Setup-x64-v4.0.0.exe"
+Write-Host "C:\tempanel\dist\TempPanel-Setup-x64-v4.0.1.exe"
