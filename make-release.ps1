@@ -34,16 +34,18 @@ if (-not $rel) {
   $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$owner/$repo/releases" -Headers $H -Body $payload -ContentType "application/json" -TimeoutSec 30
 } else { Write-Output "Release $tag ya existe (id $($rel.id))" }
 
-# 2. Subir asset (borra el anterior con mismo nombre si existe)
-foreach ($a in @($rel.assets)) {
-  if ($a.name -eq "TempPanel-Setup-x64-v4.0.1.exe") {
-    Write-Output "Borrando asset anterior..."
-    Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$owner/$repo/releases/assets/$($a.id)" -Headers $H -TimeoutSec 30 | Out-Null
+# 2. Publicar el nombre versionado y el alias que entiende la v4.0.0.
+$assetNames = @("TempPanel-Setup-x64-v4.0.1.exe", "TempPanel-Setup-x64.exe")
+foreach ($assetName in $assetNames) {
+  foreach ($a in @($rel.assets)) {
+    if ($a.name -eq $assetName) {
+      Write-Output "Borrando asset anterior..."
+      Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$owner/$repo/releases/assets/$($a.id)" -Headers $H -TimeoutSec 30 | Out-Null
+    }
   }
 }
-$upUrl = ([string]$rel.upload_url).Split('{')[0]
-$upUrl = "${upUrl}?name=TempPanel-Setup-x64-v4.0.1.exe"
-Write-Output "Subiendo instalador..."
+$uploadBase = ([string]$rel.upload_url).Split('{')[0]
+Write-Output "Subiendo instaladores..."
 Add-Type -AssemblyName System.Net.Http
 $handler = New-Object System.Net.Http.HttpClientHandler
 $client = New-Object System.Net.Http.HttpClient($handler)
@@ -51,13 +53,22 @@ $client.Timeout = [TimeSpan]::FromMinutes(10)
 $client.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $token)
 $client.DefaultRequestHeaders.UserAgent.ParseAdd("TempPanel-release-script")
 $client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json")
-$fs = [IO.File]::OpenRead($asset)
-$content = New-Object System.Net.Http.StreamContent($fs)
-$content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream")
-$respMsg = $client.PostAsync($upUrl, $content).Result
-$fs.Close(); $client.Dispose()
-Write-Output ("Subida: " + [int]$respMsg.StatusCode)
-if (-not $respMsg.IsSuccessStatusCode) { Write-Output $respMsg.Content.ReadAsStringAsync().Result; exit 1 }
+$baseNameUrl = "${uploadBase}"
+foreach ($assetName in $assetNames) {
+  $upUrl = "${baseNameUrl}?name=$([uri]::EscapeDataString($assetName))"
+  $fs = [IO.File]::OpenRead($asset)
+  $content = New-Object System.Net.Http.StreamContent($fs)
+  $content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream")
+  $respMsg = $client.PostAsync($upUrl, $content).Result
+  $fs.Close(); $content.Dispose()
+  Write-Output ("Subida " + $assetName + ": " + [int]$respMsg.StatusCode)
+  if (-not $respMsg.IsSuccessStatusCode) {
+    Write-Output $respMsg.Content.ReadAsStringAsync().Result
+    $client.Dispose()
+    exit 1
+  }
+}
+$client.Dispose()
 
 # 3. Verificar releases/latest
 $latest = Invoke-RestMethod -Uri "https://api.github.com/repos/$owner/$repo/releases/latest" -Headers $H -TimeoutSec 30
