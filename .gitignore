@@ -5,6 +5,7 @@ publish/
 staging*/
 dist/
 node_modules/
+TempPanel/Native/target/
 *.user
 .vs/
 # Vista previa de desarrollo de la interfaz (se regenera con uitest\preview.js)

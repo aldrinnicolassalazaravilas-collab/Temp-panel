@@ -9,7 +9,7 @@ sólido. Funciona 100 % en local, sin Internet.
 
 ## Instalar (sin programar nada)
 
-1. Haz doble clic en `TempPanel-Setup-x64-v4.0.1.exe` (carpeta `dist/`).
+1. Haz doble clic en `TempPanel-Setup-x64-v4.1.0.exe` (carpeta `dist/`).
 2. Elige la carpeta → marca «icono en el escritorio» si lo quieres → Instalar → Finalizar.
 3. Abre **TempPanel** desde el escritorio o el menú Inicio.
 
@@ -54,6 +54,13 @@ Si falta WebView2, el instalador te muestra el enlace oficial de Microsoft.
 
 > «No disponible» significa que tu hardware no publica ese sensor. Nunca se
 > muestran cifras inventadas.
+
+## v4.1.0 — mini ventana y núcleo Rust
+
+La mini ventana muestra de inmediato la última lectura y solicita otra al abrirse,
+incluso cuando la interfaz principal está en pausa. El núcleo Rust procesa el flujo
+de PresentMon con búferes acotados, evitando listas y asignaciones por cada frame.
+Las lecturas de sensores y la interfaz WPF/Svelte permanecen iguales.
 
 ## v4.0.1 — detección de actualizaciones
 

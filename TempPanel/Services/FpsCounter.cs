@@ -20,6 +20,7 @@ public sealed class FpsCounter : IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<(int ProcessId, string SwapChain), FrameStream> _streams = new();
     private readonly Queue<string> _stderr = new();
+    private RustFpsCore? _rustCore;
     private Process? _process;
     private bool _started;
     private bool _disposed;
@@ -32,6 +33,12 @@ public sealed class FpsCounter : IDisposable
     private int _swapChainColumn = -1;
     private int _timestampColumn = -1;
     private string? _failure;
+
+    public FpsCounter()
+    {
+        try { _rustCore = RustFpsCore.TryCreate(Environment.ProcessId); }
+        catch (Exception ex) { AppLogger.Error("Rust FPS core: " + ex.Message); }
+    }
 
     private sealed class FrameStream
     {
@@ -110,6 +117,16 @@ public sealed class FpsCounter : IDisposable
         {
             if (_disposed) return new(null, null, "Contador de FPS detenido.");
             if (_failure != null) return new(null, null, _failure);
+            if (_rustCore != null)
+            {
+                try { return _rustCore.Read(GetForegroundProcessId(), DateTime.UtcNow.Ticks); }
+                catch (Exception ex)
+                {
+                    _failure = "El núcleo FPS no pudo leer los datos de PresentMon.";
+                    AppLogger.Error("Rust FPS core read: " + ex);
+                    return new(null, null, _failure);
+                }
+            }
 
             DateTime now = DateTime.UtcNow;
             var active = _streams
@@ -135,6 +152,25 @@ public sealed class FpsCounter : IDisposable
 
     private void OnOutput(string line)
     {
+        lock (_gate)
+        {
+            if (_disposed || _failure != null) return;
+            if (_rustCore != null)
+            {
+                try
+                {
+                    _rustCore.Feed(line, DateTime.UtcNow.Ticks);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _failure = "El núcleo FPS no pudo procesar los datos de PresentMon.";
+                    AppLogger.Error("Rust FPS core feed: " + ex);
+                    return;
+                }
+            }
+        }
+
         var columns = ParseCsv(line);
         lock (_gate)
         {
@@ -311,13 +347,18 @@ public sealed class FpsCounter : IDisposable
     public void Dispose()
     {
         Process? process;
+        RustFpsCore? rustCore;
         lock (_gate)
         {
             if (_disposed) return;
             _disposed = true;
             process = _process;
             _process = null;
+            rustCore = _rustCore;
+            _rustCore = null;
         }
+        try { rustCore?.Dispose(); }
+        catch (Exception ex) { AppLogger.Error("Rust FPS core close: " + ex.Message); }
         try
         {
             if (process != null && !process.HasExited) process.Kill(entireProcessTree: true);

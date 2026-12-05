@@ -13,25 +13,27 @@ Windows-only repo (WPF .NET 8 app + xUnit tests + Inno Setup installer). Shell t
 ## Layout
 
 - `TempPanel/` — WPF app. Entry: `App.xaml(.cs)` (handles `--selftest`, `--test-battery-alert`, `--uicheck`); UI: `MainWindow.xaml(.cs)` + WebView2; `Sensors/` (LHM/HWiNFO/WMI reading, never invent values — null = unavailable); `Services/` (battery alert, notifier, startup, **PerformanceGovernor, SystemInfo, FpsCounter, MiniMetrics, DischargeAlertService**); `Tools/` contains bundled PresentMon and its notices; `InnoSetup/setup.iss`.
+- `TempPanel/Native/` — núcleo Rust `no_std` allocation-free para parsear el flujo FPS de PresentMon; `build.ps1` compila `temppanel_core.dll` y la publica junto al ejecutable.
 - `TempPanel/Web/` — **fuentes de la interfaz** (Svelte 5 + Vite, runes). Se compilan a `TempPanel/Frontend/` (HTML/JS/CSS planos, sin CDN): esa carpeta es salida generada, no se edita a mano.
 - `TempPanel/Frontend/` — salida de la interfaz que embebe el instalador (`index.html` + `assets/app.js` + `assets/style.css`) + `_preview.html` (vista previa de desarrollo, excluida del .csproj).
 - `TempPanel.Tests/` — xUnit: `BatteryTests.cs`, `HwinfoTests.cs` (synthetic SHM buffer), `PrecisionTests.cs` (tasas coherentes de batería y precisión), `SystemIntegrationTests.cs` (gobernador de rendimiento, pantalla completa, config v3), `PowerAndMiniTests.cs` (avisos de descarga/batería baja, catálogo de mini métricas, normalización de config). **107 casos**.
 - `uitest/` — arneses de la interfaz: `run.js` (DOM real con JSDOM sobre el bundle compilado, **83 comprobaciones**), `preview.js` (genera `Frontend/_preview.html` con el puente emulado y datos reales del selftest; `--demo-series` para revisar gráficas y `--page=config` para abrir otra página), `csslint.js` (detecta paréntesis desbalanceados en CSS).
-- Outputs: publish → `C:\tempanel\publish\<versión>\`; installer v4.0.1 → `C:\tempanel\dist\TempPanel-Setup-x64-v4.0.1.exe`.
+- Outputs: publish → `C:\tempanel\publish\<versión>\`; installer v4.1.0 → `C:\tempanel\dist\TempPanel-Setup-x64-v4.1.0.exe`.
 - Root `check-*.js` / `test-*.ps1` are throwaway verification harnesses run with `node` / `powershell -ExecutionPolicy Bypass -File`.
 
 ## Commands
 
 ```powershell
 C:\Program` Files\dotnet\dotnet.exe test C:\tempanel\TempPanel.sln -c Release   # build + 107 cases
+& 'C:\Users\LENOVO\.cargo\bin\cargo.exe' build --manifest-path C:\tempanel\TempPanel\Native\Cargo.toml --release --target x86_64-pc-windows-msvc
 cd C:\tempanel\TempPanel\Web; npm run build        # interfaz Svelte -> TempPanel\Frontend (necesita npm; la app publicada NO)
 node C:\tempanel\uitest\run.js                     # 83 comprobaciones DOM sobre el bundle compilado
 node C:\tempanel\uitest\preview.js                 # genera Frontend\_preview.html (datos reales del selftest)
 node C:\tempanel\uitest\preview.js --demo-series --page=config   # vista previa con serie de ejemplo y otra página
 node C:\tempanel\uitest\csslint.js                 # CSS compilado + fuente, paréntesis balanceados
-C:\Program` Files\dotnet\dotnet.exe publish C:\tempanel\TempPanel\TempPanel.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o C:\tempanel\publish\v4.0.1
-& 'C:\Users\LENOVO\AppData\Local\Programs\Inno Setup 6\ISCC.exe' /DPublishDir=C:\tempanel\publish\v4.0.1 C:\tempanel\TempPanel\InnoSetup\setup.iss
-C:\tempanel\publish\v4.0.1\TempPanel.exe --selftest   # writes %TEMP%\temppanel-selftest.json, no GUI
+C:\Program` Files\dotnet\dotnet.exe publish C:\tempanel\TempPanel\TempPanel.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o C:\tempanel\publish\v4.1.0
+& 'C:\Users\LENOVO\AppData\Local\Programs\Inno Setup 6\ISCC.exe' /DPublishDir=C:\tempanel\publish\v4.1.0 C:\tempanel\TempPanel\InnoSetup\setup.iss
+C:\tempanel\publish\v4.1.0\TempPanel.exe --selftest   # writes %TEMP%\temppanel-selftest.json, no GUI
 & "C:\Program Files\dotnet\dotnet.exe" C:\tempanel\TempPanel\bin\Release\net8.0-windows10.0.17763.0\TempPanel.dll --uicheck   # ventana real sin elevar: 0 = interfaz + cristal + sensores (revisa el log)
 ```
 
@@ -55,6 +57,7 @@ Antes de publicar hay que **compilar la interfaz** (`npm run build`): el proyect
 - **v3.1.0 — avisos de batería**: `DischargeAlertService` avisa una vez al pasar de cargando a descargando y una vez al bajar de `LowBatteryThreshold` (5–40 %, por defecto 20). Se rearma al cargar o al superar umbral + 5. `PowerModeChanged.StatusChange` fuerza `PushSnapshot()` + `CheckBattery()` inmediatos.
 - **v4.0.0 — FPS y respuesta**: PresentMon corre fuera del bundle en `Tools/`; conserva `--v2_metrics` y el nombre de columna de tiempo que consume `FpsCounter`. La captura puede requerir permisos ETW. No bloquear Dispatcher con lecturas de hardware ni recargar al restaurar antes del siguiente latido.
 - **v4.0.0 — inicio**: usar la clave Run de HKCU sin esperar `schtasks` en la interfaz; limpiar tareas antiguas en segundo plano. No cambiar el acceso directo de inicio a modo elevado silencioso.
+- **v4.1.0 — núcleo Rust**: `FpsCounter` usa `Native/` si `temppanel_core.dll` está presente y mantiene el parser administrado como respaldo de desarrollo. Publicar la DLL al lado de `TempPanel.exe`, excluida del bundle single-file; el crate no tiene dependencias externas y usa búfer acotado.
 - **v3.0.0 — lector perezoso**: `_monitor` es **nullable** y se crea en `Task.Run` desde `NavigationCompleted` (nunca en el constructor: bloquea el primer pintado). Todo acceso va con `lock (_monLock)` y `if (_monitor != null)`; `PushSnapshot`/`CheckBattery`/reciclado/ajustes deben tolerar null. La pantalla de carga nativa (`LoadingLayer`) se colapsa al terminar la navegación (éxito o fallo).
 - **v3.0.0 — Snap Layouts**: en modo cristal el hook devuelve `HTMAXBUTTON` en el rectángulo [W-88,W-50]×[7,37] (botones 38×30, gap 4, padding derecho 8, caption 44) y el clic se gestiona con `WM_NCLBUTTONDOWN` (el HTML no lo recibe). El hover nativo (`WM_NCMOUSEMOVE`/`WM_NCMOUSELEAVE`) se envía a la interfaz como `{type:"hover", data:{id:"win-max"|null}}`; el CSS pinta `.tb-btn.os-hover`. Cambiar tamaños exige tocar CSS + constantes `CaptionButtonW/H/Gap/RightPad`.
 - **v3.0.0 — atajo global**: `RegisterHotKey(hwnd, 0xB10, MOD_CONTROL|MOD_ALT|MOD_NOREPEAT, 0x54)` en `Loaded`, `UnregisterHotKey` en `Cleanup`. Si falla, se registra en el log y Config muestra «No registrado» (no romper nada). El hook WndProc se instala SIEMPRE (no solo con cristal) para recibir `WM_HOTKEY`.
