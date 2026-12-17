@@ -488,7 +488,7 @@ public partial class MainWindow : Window
             lock (_monLock) { _monitor = mon; }
             SensorsReady = true;
             AppLogger.Info($"Sensores listos en {sw.ElapsedMilliseconds} ms.");
-            if (_webReady) PushSnapshot();
+            if (_webReady || _mini != null) PushSnapshot();
         }
         catch (Exception ex) { AppLogger.Error("InitMonitor: " + ex.Message); }
     }
@@ -1120,7 +1120,8 @@ public partial class MainWindow : Window
     {
         // Sensor reads can take hundreds of milliseconds. Never run them on the
         // WPF dispatcher, and never queue overlapping reads after a restore.
-        if (!_webReady || System.Threading.Interlocked.CompareExchange(ref _snapshotBusy, 1, 0) != 0) return;
+        if ((!_webReady && _mini == null) ||
+            System.Threading.Interlocked.CompareExchange(ref _snapshotBusy, 1, 0) != 0) return;
         try { _ = Task.Run(PushSnapshotWorker); }
         catch (Exception ex)
         {
@@ -1134,7 +1135,7 @@ public partial class MainWindow : Window
         bool callbackQueued = false;
         try
         {
-            if (!_webReady) return;
+            if (!_webReady && _mini == null) return;
             Sensors.Snapshot snap;
             lock (_monLock)
             {
@@ -1160,8 +1161,10 @@ public partial class MainWindow : Window
             // v3.1.0 — si la interfaz está en pausa (oculta, mini o juego a
             // pantalla completa) no se serializa ni se envía nada: menos CPU y
             // RAM. La bandeja, la barra de tareas y la mini sí se actualizan.
-            bool post = !_webPausedByPerf && _webVisible && IsVisible &&
-                        WindowState != WindowState.Minimized && !_sessionLocked;
+            // _webVisible and _webPausedByPerf are dispatcher-maintained state
+            // flags. IsVisible and WindowState are WPF dispatcher objects and
+            // must never be read from this worker thread.
+            bool post = _webReady && !_webPausedByPerf && _webVisible;
             string? json = post
                 ? JsonSerializer.Serialize(new { type = "snapshot", data = snap }, _jsonOpts)
                 : null;
@@ -1177,7 +1180,8 @@ public partial class MainWindow : Window
                     }
                     try { UpdateTray(snap); } catch { }
                     try { UpdateTaskbar(); } catch { }
-                    try { _mini?.Update(snap); } catch { }
+                    try { _mini?.Update(snap); }
+                    catch (Exception ex) { AppLogger.Error("Mini snapshot: " + ex); }
                 }
                 finally { System.Threading.Interlocked.Exchange(ref _snapshotBusy, 0); }
             });
@@ -1440,11 +1444,8 @@ public partial class MainWindow : Window
             if (result.Info == null)
             {
                 // Sin novedad, sin releases o sin red: solo se informa si fue manual.
-                if (manual)
-                {
-                    string state = result.Error ? "error" : result.NoReleases ? "noreleases" : "uptodate";
-                    SendUpdateStatus(state, null);
-                }
+                string state = result.Error ? "error" : result.NoReleases ? "noreleases" : "uptodate";
+                SendUpdateStatus(state, null);
                 return;
             }
             SendUpdateStatus("available", result.Info);
@@ -1488,7 +1489,7 @@ public partial class MainWindow : Window
             if (string.IsNullOrWhiteSpace(url)) return;
             SendUpdateStatus("downloading", null);
             string? path = await UpdateService.DownloadAndLaunchAsync(url, tag);
-            if (path == null) SendUpdateStatus("dlerror", null);
+            if (path == null) SendUpdateStatus(UpdateService.LastDownloadedPath == null ? "downloaderror" : "dlerror", null);
             else ExitApp(); // el instalador ya está en marcha
         }
         catch (Exception ex)
@@ -1607,8 +1608,14 @@ public partial class MainWindow : Window
                 _mini.ApplyOptions();
                 _mini.Activate();
             }
+            if (_lastSnap != null)
+            {
+                try { _mini.Update(_lastSnap); }
+                catch (Exception ex) { AppLogger.Error("Mini snapshot inicial: " + ex); }
+            }
             Hide(); // la principal se esconde; la mini queda fija encima
-            ApplyPerformance(); // la mini es nativa: no necesita la interfaz grande
+            ApplyPerformance(force: true); // mantiene sensores activos para la mini nativa
+            PushSnapshot(); // entrega lecturas frescas sin esperar al siguiente intervalo
         }
         catch (Exception ex) { AppLogger.Error("OpenMini: " + ex.Message); }
     }

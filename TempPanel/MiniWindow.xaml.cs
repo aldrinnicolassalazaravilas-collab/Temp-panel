@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -7,7 +9,6 @@ using TempPanel.Sensors;
 using TempPanel.Services;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
-using Point = System.Windows.Point;
 using Cursors = System.Windows.Input.Cursors;
 using Orientation = System.Windows.Controls.Orientation;
 
@@ -26,7 +27,7 @@ public partial class MiniWindow : Window
     private readonly Action _onRestore;
     private readonly Action _onConfigure;
     private readonly Dictionary<string, List<double?>> _series = new();
-    private readonly Dictionary<string, Border> _legendChips = new();
+    private readonly Dictionary<string, ToggleButton> _legendChips = new();
     private readonly Dictionary<string, SolidColorBrush> _brushes = new();
     private readonly Border[] _compactBorders;
     private readonly TextBlock[] _compactLabels;
@@ -40,11 +41,11 @@ public partial class MiniWindow : Window
     // Series disponibles en el gráfico: clave, etiqueta y color.
     private static readonly (string Key, string Label, string Color)[] SeriesDefs =
     {
-        ("cpu",  "CPU",  "#4F8CFF"),
-        ("temp", "Temp", "#22D3EE"),
-        ("bat",  "Bat",  "#34D399"),
-        ("ram",  "RAM",  "#A78BFA"),
-        ("gpu",  "GPU",  "#F472B6"),
+        ("cpu",  "CPU",  "#0B9F8D"),
+        ("temp", "Temp", "#078F80"),
+        ("bat",  "Bat",  "#168B70"),
+        ("ram",  "RAM",  "#438C83"),
+        ("gpu",  "GPU",  "#D35294"),
     };
 
     public MiniWindow(AppConfig config, Action onConfigChanged, Action onRestore, Action onConfigure)
@@ -78,7 +79,7 @@ public partial class MiniWindow : Window
             Height = _config.MiniExpanded ? 440 : 238;
             CompactStats.Visibility = _config.MiniExpanded ? Visibility.Collapsed : Visibility.Visible;
             ExpandedStats.Visibility = _config.MiniExpanded ? Visibility.Visible : Visibility.Collapsed;
-            ExpandButton.Content = _config.MiniExpanded ? "⤡" : "⤢";
+            ExpandButton.Content = _config.MiniExpanded ? "-" : "+";
             SyncPin();
             if (_config.MiniExpanded) BuildExpandedStats();
             ClampToScreen();
@@ -168,14 +169,14 @@ public partial class MiniWindow : Window
             var value = new TextBlock
             {
                 Text = "—",
-                Foreground = BrushOf(info?.Color ?? "#22D3EE"),
+                Foreground = BrushOf(info?.Color ?? "#0B9F8D"),
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold
             };
             var label = new TextBlock
             {
                 Text = info?.Label ?? "—",
-                Foreground = BrushOf("#7189AD"),
+                Foreground = BrushOf("#527579"),
                 FontSize = 8.5
             };
             var panel = new StackPanel();
@@ -185,8 +186,8 @@ public partial class MiniWindow : Window
             {
                 Width = 92,
                 MinHeight = 40,
-                Background = BrushOf("#121F36"),
-                CornerRadius = new CornerRadius(9),
+                Background = BrushOf("#DDF8F2"),
+                CornerRadius = new CornerRadius(2),
                 Padding = new Thickness(9, 5, 9, 5),
                 Margin = new Thickness(0, 0, 6, 6),
                 Child = panel
@@ -233,7 +234,7 @@ public partial class MiniWindow : Window
         }
         catch
         {
-            var b = new SolidColorBrush(Color.FromRgb(0x22, 0xD3, 0xEE));
+            var b = new SolidColorBrush(Color.FromRgb(0x0A, 0xA9, 0x95));
             b.Freeze();
             return b;
         }
@@ -247,22 +248,22 @@ public partial class MiniWindow : Window
         foreach (var d in SeriesDefs)
         {
             var dot = new Ellipse { Width = 7, Height = 7, Fill = _brushes[d.Key], VerticalAlignment = VerticalAlignment.Center };
-            var text = new TextBlock { Text = d.Label, Foreground = BrushOf("#9FB2D4"), FontSize = 10, Margin = new Thickness(4, 0, 0, 0) };
+            var text = new TextBlock { Text = d.Label, Foreground = BrushOf("#315E63"), FontSize = 10, Margin = new Thickness(4, 0, 0, 0) };
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(dot);
             row.Children.Add(text);
-            var chip = new Border
+            var chip = new ToggleButton
             {
-                Background = BrushOf("#141F36"),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(7, 3, 8, 3),
-                Margin = new Thickness(0, 0, 5, 0),
-                Cursor = Cursors.Hand,
-                Child = row,
-                ToolTip = "Clic para mostrar u ocultar esta serie"
+                Style = (Style)FindResource("MiniLegendToggle"),
+                IsThreeState = false,
+                IsChecked = _config.IsMiniSeriesEnabled(d.Key),
+                Content = row,
+                ToolTip = "Mostrar u ocultar esta serie"
             };
+            AutomationProperties.SetName(chip, d.Label);
+            AutomationProperties.SetHelpText(chip, "Activa o desactiva la serie del gráfico. Usa espacio para cambiarla.");
             string key = d.Key;
-            chip.MouseLeftButtonUp += (_, __) => ToggleSeries(key);
+            chip.Click += (_, __) => ToggleSeries(key);
             _legendChips[key] = chip;
             Legend.Children.Add(chip);
         }
@@ -281,7 +282,11 @@ public partial class MiniWindow : Window
         foreach (var d in SeriesDefs)
         {
             if (_legendChips.TryGetValue(d.Key, out var chip))
-                chip.Opacity = _config.IsMiniSeriesEnabled(d.Key) ? 1.0 : 0.35;
+            {
+                bool enabled = _config.IsMiniSeriesEnabled(d.Key);
+                chip.IsChecked = enabled;
+                chip.Opacity = enabled ? 1.0 : 0.6;
+            }
         }
     }
 
@@ -292,7 +297,7 @@ public partial class MiniWindow : Window
         if (Chart.ActualWidth <= 0 || Chart.ActualHeight <= 0) return;
         double w = Chart.ActualWidth, h = Chart.ActualHeight;
 
-        var gridBrush = new SolidColorBrush(Color.FromArgb(34, 148, 163, 184));
+        var gridBrush = new SolidColorBrush(Color.FromArgb(30, 10, 169, 149));
         for (int g = 1; g <= 3; g++)
         {
             double y = h * g / 4.0;
@@ -302,11 +307,6 @@ public partial class MiniWindow : Window
                 Stroke = gridBrush, StrokeThickness = 1
             });
         }
-
-        if (_config.IsMiniSeriesEnabled("temp"))
-            DrawArea(_series["temp"], TempRange(_series["temp"]), _brushes["temp"], w, h);
-        else if (_config.IsMiniSeriesEnabled("cpu"))
-            DrawArea(_series["cpu"], (100.0, 0.0), _brushes["cpu"], w, h);
 
         foreach (var d in SeriesDefs)
         {
@@ -332,34 +332,11 @@ public partial class MiniWindow : Window
         return (max, min);
     }
 
-    private void DrawArea(List<double?> vals, (double? Max, double? Min) range, SolidColorBrush brush, double w, double h)
-    {
-        var pts = MiniChart.ComputePoints(vals, w, h, range.Max, range.Min);
-        if (pts.Count < 2) return;
-        var smooth = MiniChart.Smooth(pts);
-        var poly = new Polygon
-        {
-            Fill = new LinearGradientBrush(brush.Color, Color.FromArgb(0, brush.Color.R, brush.Color.G, brush.Color.B),
-                new Point(0, 0), new Point(0, 1)),
-            Opacity = 0.20,
-            Points = new PointCollection()
-        };
-        foreach (var p in smooth) poly.Points.Add(new System.Windows.Point(p.X, p.Y));
-        poly.Points.Add(new System.Windows.Point(w, h));
-        poly.Points.Add(new System.Windows.Point(0, h));
-        Chart.Children.Add(poly);
-    }
-
     private void DrawSeries(List<double?> vals, double? fixedMax, double? fixedMin, SolidColorBrush brush, double w, double h)
     {
         var pts = MiniChart.ComputePoints(vals, w, h, fixedMax, fixedMin);
         if (pts.Count < 2) return;
         var smooth = MiniChart.Smooth(pts);
-
-        var glow = new SolidColorBrush(Color.FromArgb(48, brush.Color.R, brush.Color.G, brush.Color.B));
-        var halo = new Polyline { Stroke = glow, StrokeThickness = 5, Points = new PointCollection() };
-        foreach (var p in smooth) halo.Points.Add(new System.Windows.Point(p.X, p.Y));
-        Chart.Children.Add(halo);
 
         var line = new Polyline
         {

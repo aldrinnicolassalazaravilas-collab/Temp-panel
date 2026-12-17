@@ -41,7 +41,7 @@
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Aspecto: cristal/no cristal, modo inmersivo y variables del fondo animado.
+  // Aspecto: cristal/no cristal y modo inmersivo.
   $effect(() => {
     const glass = !!app.cfg.glass;
     document.body.classList.toggle("glass", glass);
@@ -55,9 +55,6 @@
     const a = app.uiAlpha;
     st.setProperty("--panel-a", a.toFixed(3));
     st.setProperty("--scrim-a", Math.max(0.12, a * 1.15).toFixed(3));
-    st.setProperty("--aur-a", app.aurora.a);
-    st.setProperty("--aur-b", app.aurora.b);
-    st.setProperty("--aur-c", app.aurora.c);
   });
   $effect(() => {
     // Guarda las preferencias de interfaz (solo locales) cuando cambian.
@@ -65,14 +62,6 @@
     saveUiPrefs();
   });
 </script>
-
-<div class="bg" aria-hidden="true">
-  <div class="aurora a"></div>
-  <div class="aurora b"></div>
-  <div class="aurora c"></div>
-  <div class="grid-bg"></div>
-  <div class="sheen"></div>
-</div>
 
 <TitleBar />
 

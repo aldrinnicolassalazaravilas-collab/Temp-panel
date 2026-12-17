@@ -14,16 +14,16 @@ public static class MiniMetrics
 {
     public static readonly MiniMetricInfo[] All =
     {
-        new("cpu_temp",    "CPU",       "CPU · temperatura",    "#22D3EE"),
-        new("cpu_load",    "CPU carga", "CPU · carga",          "#4F8CFF"),
-        new("cpu_power",   "CPU W",     "CPU · potencia",       "#FBBF24"),
-        new("gpu_temp",    "GPU",       "GPU · temperatura",    "#F472B6"),
-        new("gpu_load",    "GPU carga", "GPU · carga",          "#F472B6"),
-        new("fps",         "FPS",       "FPS mostrados",        "#22D3EE"),
-        new("ram",         "RAM",       "Memoria · uso",        "#A78BFA"),
-        new("battery",     "Batería",   "Batería · nivel",      "#34D399"),
-        new("battery_time","Autonomía", "Batería · autonomía",  "#34D399"),
-        new("session",     "Sesión",    "CPU · mín–máx sesión", "#22D3EE")
+        new("cpu_temp",    "CPU",       "CPU · temperatura",    "#078F80"),
+        new("cpu_load",    "CPU carga", "CPU · carga",          "#138B98"),
+        new("cpu_power",   "CPU W",     "CPU · potencia",       "#A66512"),
+        new("gpu_temp",    "GPU",       "GPU · temperatura",    "#D35294"),
+        new("gpu_load",    "GPU carga", "GPU · carga",          "#477CA4"),
+        new("fps",         "FPS",       "FPS mostrados",        "#079782"),
+        new("ram",         "RAM",       "Memoria · uso",        "#438C83"),
+        new("battery",     "Batería",   "Batería · nivel",      "#168B70"),
+        new("battery_time","Autonomía", "Batería · autonomía",  "#168B70"),
+        new("session",     "Sesión",    "CPU · mín–máx sesión", "#477CA4")
     };
 
     public static MiniMetricInfo? Find(string? key) =>
@@ -136,20 +136,20 @@ public static class MiniMetrics
         string k = (key ?? "").ToLowerInvariant();
         if (k == "cpu_temp" && s.Cpu.PackageTemp is double ct)
         {
-            if (ct >= cfg.CpuCritTemp) return "#F87171";
-            if (ct >= cfg.CpuWarnTemp) return "#FBBF24";
+            if (ct >= cfg.CpuCritTemp) return "#B83D50";
+            if (ct >= cfg.CpuWarnTemp) return "#A66512";
         }
         if (k == "gpu_temp" && s.Gpu.Temp is double gt)
         {
-            if (gt >= cfg.GpuCritTemp) return "#F87171";
-            if (gt >= cfg.GpuWarnTemp) return "#FBBF24";
+            if (gt >= cfg.GpuCritTemp) return "#B83D50";
+            if (gt >= cfg.GpuWarnTemp) return "#A66512";
         }
         if (k == "battery" && s.Battery.Present && s.Battery.Percent is double bp)
         {
-            if (bp <= 15) return "#F87171";
-            if (bp <= 35) return "#FBBF24";
+            if (bp <= 15) return "#B83D50";
+            if (bp <= 35) return "#A66512";
         }
-        return Find(k)?.Color ?? "#22D3EE";
+        return Find(k)?.Color ?? "#079782";
     }
 
     public static string MinutesText(double? minutes)

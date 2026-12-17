@@ -13,9 +13,9 @@
       if (isNil(v)) return { label, v: null, pct: 0, col: "" };
       const base = percentBase != null ? percentBase : max;
       const pct = Math.min(100, (v / (base || 1)) * 100);
-      const col = v >= crit ? "linear-gradient(90deg,#f87171,#ef4444)"
-        : v >= warn ? "linear-gradient(90deg,#fbbf24,#f59e0b)"
-          : "linear-gradient(90deg,#2f7bff,#22d3ee)";
+      const col = v >= crit ? "linear-gradient(90deg,#B83D50,#982E41)"
+        : v >= warn ? "linear-gradient(90deg,#A66512,#87500D)"
+          : "linear-gradient(90deg,#38CDB4,#078F80)";
       return { label, v, pct, col };
     });
   });

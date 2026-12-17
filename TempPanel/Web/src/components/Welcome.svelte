@@ -1,5 +1,6 @@
 <script>
   import { app, cmd, setPage } from "../lib/state.svelte.js";
+  import Icon from "./Icon.svelte";
 
   function dismiss() { app.cfg.firstRun = false; cmd.setFirstRunDone(); }
   function openHelp() { dismiss(); setPage("ayuda"); }
@@ -7,7 +8,7 @@
 
 <div id="welcome">
   <div class="welcome-card">
-    <h2>◈ Bienvenido a TempPanel</h2>
+    <h2><Icon name="brand" size={20} /> Bienvenido a TempPanel</h2>
     <div class="muted">Monitor de hardware en tiempo real. Dos cosas antes de empezar:</div>
     <div class="muted" style="margin-top:8px"><b>1. Permisos.</b> La app pide administrador
       al abrirse porque las temperaturas del procesador solo las entrega Windows a programas

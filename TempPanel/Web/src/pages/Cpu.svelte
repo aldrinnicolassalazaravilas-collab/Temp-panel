@@ -11,8 +11,8 @@
   let trend = $derived.by(() => {
     const sl = slopePerMin("cpuTemp", 300, (v) => toUnit(v, unit));
     if (sl == null) return "Reuniendo datos…";
-    const arrow = sl > 0.05 ? "▲" : sl < -0.05 ? "▼" : "▬";
-    return `${arrow} ${sl > 0 ? "+" : ""}${sl.toFixed(2)} ${unitSym(unit)}/min (observado)`;
+    const direction = sl > 0.05 ? "sube" : sl < -0.05 ? "baja" : "estable";
+    return `${direction} · ${sl > 0 ? "+" : ""}${sl.toFixed(2)} ${unitSym(unit)}/min (observado)`;
   });
 
   // Lista ligera que viaja siempre (sensorOptions); respaldo: tabla completa.
@@ -38,7 +38,7 @@
       { k: "Frecuencia media", v: c.clockAvgMhz != null ? Math.round(c.clockAvgMhz) + " MHz" : "No disponible" },
       { k: "Potencia paquete", v: c.power != null ? c.power.toFixed(2) + " W" : "No disponible (sensor no expuesto)" },
       { k: "Límite térmico (TjMax)", v: c.tjMaxC != null ? degT(c.tjMaxC, unit) + " (del procesador)" : "No disponible" },
-      { k: "Limitación térmica", v: c.throttling ? "⚠ Detectada" : "No detectada", cls: c.throttling ? "warn-t" : "" }
+      { k: "Limitación térmica", v: c.throttling ? "Detectada" : "No detectada", cls: c.throttling ? "warn-t" : "" }
     ];
   });
 

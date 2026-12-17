@@ -1,6 +1,7 @@
 <script>
   import { app } from "../lib/state.svelte.js";
   import Card from "../components/Card.svelte";
+  import Icon from "../components/Icon.svelte";
 
   const COLS = [
     { key: "hardware", label: "Hardware" },
@@ -93,7 +94,7 @@
         <tr>
           {#each COLS as c (c.key)}
             <th onclick={() => sortBy(c.key)} title="Ordenar por {c.label}">
-              {c.label}{#if app.sortKey === c.key}<span class="arrow">{app.sortDir > 0 ? "▲" : "▼"}</span>{/if}
+              {c.label}{#if app.sortKey === c.key}<span class="arrow"><Icon name={app.sortDir > 0 ? "sortUp" : "sortDown"} size={12} /></span>{/if}
             </th>
           {/each}
         </tr>

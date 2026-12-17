@@ -36,10 +36,10 @@ export function tempClass(v, warn, crit) {
 }
 
 /** Color de la serie/barras según umbrales. */
-export function tempColor(v, warn, crit, base = "#22d3ee") {
+export function tempColor(v, warn, crit, base = "#0AA995") {
   if (isNil(v)) return base;
-  if (v >= crit) return "#f87171";
-  if (v >= warn) return "#fbbf24";
+  if (v >= crit) return "#B83D50";
+  if (v >= warn) return "#A66512";
   return base;
 }
 
@@ -64,7 +64,7 @@ export function batTrendLabel(b) {
   if (!b) return "";
   if (b.held && b.heldMinutes != null) return `${b.status} · sin cambios ${Math.round(b.heldMinutes)} min`;
   if (b.trendPctPerHour != null && Math.abs(b.trendPctPerHour) >= 0.05)
-    return `${b.status} · ${b.trendPctPerHour > 0 ? "▲ +" : "▼ "}${b.trendPctPerHour.toFixed(2)} %/h (observado)`;
+    return `${b.status} · ${b.trendPctPerHour > 0 ? "sube +" : "baja "}${b.trendPctPerHour.toFixed(2)} %/h (observado)`;
   return b.status;
 }
 

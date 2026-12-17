@@ -1,19 +1,20 @@
 <script>
   import { app, TITLES, cmd, togglePause, toggleImmersive, PERF_LABELS } from "../lib/state.svelte.js";
   import { degT, tempClass } from "../lib/format.js";
+  import Icon from "./Icon.svelte";
 
   let s = $derived(app.snap);
   let cpuT = $derived(s?.cpu?.packageTemp ?? null);
   let gpuT = $derived(s?.gpu?.temp ?? null);
   let ram = $derived(s?.memory?.percentUsed ?? null);
   let bat = $derived(s?.battery?.present ? (s.battery.percent ?? null) : null);
+  let fps = $derived(s?.frameRate?.framesPerSecond ?? null);
   let rate = $derived((app.cfg.effectiveMs || app.cfg.refreshMs || 2000) / 1000);
   let batCls = $derived(bat == null ? "" : bat <= 15 ? "crit-t" : bat <= 35 ? "warn-t" : "ok-t");
 </script>
 
 <header id="topbar">
   <div class="tb-head">
-    <div class="tb-eyebrow">MONITOR EN TIEMPO REAL</div>
     <h1 id="page-title">{TITLES[app.page] || ""}</h1>
     <div id="last-read" class="muted">
       {app.lastRead}<span class="dot-sep">·</span>cada {rate} s
@@ -40,6 +41,10 @@
           {ram != null ? ram.toFixed(0) + " %" : "—"}
         </span>
       </div>
+      <div class="qs qs-fps" title={s.frameRate?.processName ? `FPS · ${s.frameRate.processName}` : "Fotogramas por segundo"}>
+        <span class="qs-k">FPS</span>
+        <span class="qs-v accent">{fps != null ? Math.round(fps) : "—"}</span>
+      </div>
       {#if s.battery?.present}
         <div class="qs" title={s.battery.status || "Batería"}>
           <span class="qs-k">BAT</span>
@@ -61,22 +66,22 @@
       <span id="alert-banner" class="alert {app.alertCls}">{app.alertText}</span>
     {/if}
     <button id="btn-immersive" class="btn ghost icon-btn" class:on={app.immersive}
-            title="Modo inmersivo (F): la interfaz se aparta y el fondo se ve entero"
+            title="Modo inmersivo (F): oculta los controles laterales para ampliar la vista"
             onclick={toggleImmersive} aria-label="Modo inmersivo">
-      <span class="btn-ico">◐</span><span class="btn-label">Inmersivo</span>
+      <Icon name="immersive" size={14} /><span class="btn-label">Inmersivo</span>
     </button>
     <button id="btn-mini" class="btn ghost icon-btn" title="Mini ventana siempre visible (M)"
             onclick={cmd.openMini} aria-label="Abrir mini ventana">
-      <span class="btn-ico">🗔</span><span class="btn-label">Mini</span>
+      <Icon name="mini" size={14} /><span class="btn-label">Mini</span>
     </button>
     <button id="btn-pause" class="btn ghost icon-btn" class:on={app.paused}
             title="Congela gráficas e historial; los sensores siguen midiendo (P)"
             onclick={togglePause} aria-label={app.paused ? "Reanudar" : "Pausar"}>
-      <span class="btn-ico">{app.paused ? "▶" : "⏸"}</span><span class="btn-label">{app.paused ? "Reanudar" : "Pausar"}</span>
+      <Icon name={app.paused ? "play" : "pause"} size={14} /><span class="btn-label">{app.paused ? "Reanudar" : "Pausar"}</span>
     </button>
     <button id="btn-snapshot" class="btn ghost icon-btn" title="Pedir una lectura ahora (R)"
             onclick={cmd.getSnapshot} aria-label="Actualizar lectura">
-      <span class="btn-ico">↻</span><span class="btn-label">Actualizar</span>
+      <Icon name="refresh" size={14} /><span class="btn-label">Actualizar</span>
     </button>
   </div>
 </header>

@@ -1,15 +1,14 @@
 # TempPanel — Monitor de hardware en tiempo real
 
 Aplicación de escritorio para Windows (WPF + WebView2) que muestra temperaturas,
-cargas, memoria, batería y ventiladores de tu portátil en una interfaz moderna.
-En Windows 11 la ventana es **translúcida** (cristal acrílico del sistema con
-esquinas redondeadas) y de estilo futurista-minimalista; en Windows 10 o si el
-cristal no está disponible, se usa exactamente la misma interfaz en tema oscuro
-sólido. Funciona 100 % en local, sin Internet.
+cargas, memoria, batería, ventiladores y FPS en una interfaz de cristal menta.
+Las lecturas se presentan en tiempo real con gráficas temporales, fuentes
+disponibles y detalle del sistema. Funciona en local, sin
+CDN ni conexión a Internet durante su uso.
 
 ## Instalar (sin programar nada)
 
-1. Haz doble clic en `TempPanel-Setup-x64-v4.1.0.exe` (carpeta `dist/`).
+1. Haz doble clic en `TempPanel-Setup-x64-v5.0.1.exe` (carpeta `dist/`).
 2. Elige la carpeta → marca «icono en el escritorio» si lo quieres → Instalar → Finalizar.
 3. Abre **TempPanel** desde el escritorio o el menú Inicio.
 
@@ -22,7 +21,8 @@ Si falta WebView2, el instalador te muestra el enlace oficial de Microsoft.
 
 ## Qué verás
 
-- **Resumen**: CPU, carga, RAM y batería de un vistazo + gráficas.
+- **Resumen**: CPU, GPU, FPS, RAM y batería en una banda de lecturas; gráficas
+  con ejes y hora local, estado de fuentes y detalle del equipo.
 - **CPU**: modelo, temperatura del paquete y por núcleo (si el equipo las expone),
   carga total y por núcleo/hilo, frecuencia, potencia, margen a TjMax y
   estadísticas de sesión (mín/máx/promedio).
@@ -54,6 +54,21 @@ Si falta WebView2, el instalador te muestra el enlace oficial de Microsoft.
 
 > «No disponible» significa que tu hardware no publica ese sensor. Nunca se
 > muestran cifras inventadas.
+
+## v5.0.1 — Cristal menta
+
+La interfaz adopta la paleta aqua y menta de la nueva referencia con paneles de
+vidrio claro, texto teal y selección turquesa. El panel principal vuelve a recibir
+las instantáneas del lector sin consultar estado WPF desde el hilo de sensores.
+La mini ventana comparte el diseño y mantiene configurables sus métricas. Exo se
+incluye localmente con licencia SIL OFL.
+
+## v5.0.0 — Atlas de observación
+
+La versión inicial renovó el Resumen con el contador FPS en vivo junto a CPU, GPU,
+RAM y batería; las series muestran valores y horas reales. La mini ventana WPF
+usa la misma paleta y conserva la selección de métricas. Los sensores ausentes
+siguen marcados como no disponibles.
 
 ## v4.1.0 — mini ventana y núcleo Rust
 
@@ -166,9 +181,8 @@ ya diferencia una comprobación fallida de una instalación al día.
 - **Modo inmersivo** (botón o tecla **F**): la barra lateral y la cabecera se
   apartan y el fondo gana protagonismo; **Esc** vuelve.
 - **Gráficas interactivas**: pasa el ratón para ver hora y valor exacto, haz
-  clic para **fijar** un punto (📌) y **doble clic** para quitarlo. También se
-  navegan con las flechas del teclado (←/→ mueven la guía, Intro fija). Las
-  gráficas se dibujan al abrir la página y muestran mín/máx/promedio reales.
+  clic para fijar un punto y doble clic para quitarlo. También se navegan con
+  las flechas del teclado; muestran escala, horas locales y estadísticas reales.
 - **Tarjetas con foco**: el resaltado sigue al cursor; los medidores y anillos
   se animan al cambiar de valor (el número siempre es el valor exacto, nunca un
   valor intermedio inventado).

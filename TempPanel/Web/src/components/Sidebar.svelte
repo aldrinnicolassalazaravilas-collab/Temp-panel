@@ -1,29 +1,30 @@
 <script>
   import { app, setPage } from "../lib/state.svelte.js";
+  import Icon from "./Icon.svelte";
   const groups = [
     {
       title: "MONITOR",
       items: [
-        { page: "resumen", icon: "▤", label: "Resumen", key: "1" },
-        { page: "cpu", icon: "◉", label: "CPU", key: "2" },
-        { page: "gpu", icon: "▣", label: "GPU", key: "3" },
-        { page: "ram", icon: "▦", label: "Memoria RAM", key: "4" },
-        { page: "bateria", icon: "⬢", label: "Batería", key: "5" },
-        { page: "refrigeracion", icon: "❄", label: "Refrigeración", key: "6" }
+        { page: "resumen", icon: "overview", label: "Resumen", key: "1" },
+        { page: "cpu", icon: "cpu", label: "CPU", key: "2" },
+        { page: "gpu", icon: "gpu", label: "GPU", key: "3" },
+        { page: "ram", icon: "memory", label: "Memoria RAM", key: "4" },
+        { page: "bateria", icon: "battery", label: "Batería", key: "5" },
+        { page: "refrigeracion", icon: "cooling", label: "Refrigeración", key: "6" }
       ]
     },
     {
       title: "DATOS",
       items: [
-        { page: "sensores", icon: "☰", label: "Todos los sensores", key: "7" },
-        { page: "historial", icon: "◔", label: "Historial", key: "8" }
+        { page: "sensores", icon: "sensors", label: "Todos los sensores", key: "7" },
+        { page: "historial", icon: "history", label: "Historial", key: "8" }
       ]
     },
     {
       title: "SISTEMA",
       items: [
-        { page: "ayuda", icon: "?", label: "Ayuda", key: "9" },
-        { page: "config", icon: "⚙", label: "Configuración", key: "0" }
+        { page: "ayuda", icon: "help", label: "Ayuda", key: "9" },
+        { page: "config", icon: "settings", label: "Configuración", key: "0" }
       ]
     }
   ];
@@ -41,7 +42,7 @@
           <button class="nav-btn" class:active={app.page === it.page} data-page={it.page}
                   onclick={() => setPage(it.page)} title="{it.label} ({it.key})"
                   aria-label="{it.label}">
-            <i>{it.icon}</i><span class="nav-label">{it.label}</span>
+            <i><Icon name={it.icon} size={16} /></i><span class="nav-label">{it.label}</span>
             <span class="nav-key">{it.key}</span>
           </button>
         {/each}

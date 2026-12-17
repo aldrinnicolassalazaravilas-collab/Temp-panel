@@ -1,7 +1,7 @@
 <script>
   // Minigráfico suave con relleno degradado y punto actual palpitante.
   import { hexA } from "../lib/format.js";
-  let { values = [], color = "#22d3ee", height = 42 } = $props();
+  let { values = [], color = "#0AA995", height = 42 } = $props();
   const W = 220, H = 44, PAD = 5;
 
   let geo = $derived.by(() => {

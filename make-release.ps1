@@ -1,12 +1,12 @@
-# Crea el Release v4.0.1 en GitHub y sube el instalador como asset.
+# Crea el Release v5.0.1 en GitHub y sube el instalador como asset.
 # Usa la credencial ya guardada en el equipo (no pide ni muestra secretos).
-# Ejecutar cuando dist\TempPanel-Setup-x64-v4.0.1.exe sea el build final.
+# Ejecutar cuando dist\TempPanel-Setup-x64-v5.0.1.exe sea el build final.
 $ErrorActionPreference = "Stop"
 
 $owner = "aldrinnicolassalazaravilas-collab"
 $repo = "Temp-panel"
-$tag = "v4.0.1"
-$asset = "C:\tempanel\dist\TempPanel-Setup-x64-v4.0.1.exe"
+$tag = "v5.0.1"
+$asset = "C:\tempanel\dist\TempPanel-Setup-x64-v5.0.1.exe"
 
 if (-not (Test-Path $asset)) { Write-Output "FALTA asset: $asset"; exit 1 }
 
@@ -25,7 +25,7 @@ if (-not $rel) {
   Write-Output "Creando release $tag..."
   # [string] fuerza un String real: en PS 5.1 Get-Content -Raw adjunta propiedades
   # del proveedor y ConvertTo-Json serializaria {"value": ...} en vez del texto.
-  $notes = [string](Get-Content "C:\tempanel\release-notes-v4.0.1.md" -Raw -Encoding UTF8)
+  $notes = [string](Get-Content "C:\tempanel\release-notes-v5.0.1.md" -Raw -Encoding UTF8)
   $json = @{ tag_name = $tag; name = "TempPanel $tag"; draft = $false; prerelease = $false;
     body = $notes } | ConvertTo-Json
   # Enviar bytes UTF-8: con un string, PS 5.1 usa la codificación ANSI y los
@@ -34,8 +34,8 @@ if (-not $rel) {
   $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$owner/$repo/releases" -Headers $H -Body $payload -ContentType "application/json" -TimeoutSec 30
 } else { Write-Output "Release $tag ya existe (id $($rel.id))" }
 
-# 2. Publicar el nombre versionado y el alias que entiende la v4.0.0.
-$assetNames = @("TempPanel-Setup-x64-v4.0.1.exe", "TempPanel-Setup-x64.exe")
+# 2. Publicar el nombre versionado y el alias para versiones anteriores.
+$assetNames = @("TempPanel-Setup-x64-v5.0.1.exe", "TempPanel-Setup-x64.exe")
 foreach ($assetName in $assetNames) {
   foreach ($a in @($rel.assets)) {
     if ($a.name -eq $assetName) {

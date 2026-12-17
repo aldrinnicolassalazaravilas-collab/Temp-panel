@@ -3,14 +3,15 @@
   import Card from "../components/Card.svelte";
   import Chart from "../components/Chart.svelte";
   import Stats from "../components/Stats.svelte";
+  import Icon from "../components/Icon.svelte";
   import { unitSym, toUnit, isNil } from "../lib/format.js";
 
   const METRICS = [
-    { id: "cpuTemp", label: "Temperatura CPU", color: "#22d3ee" },
-    { id: "cpuLoad", label: "Carga CPU (%)", color: "#4f8cff" },
-    { id: "ramUsed", label: "RAM usada (MB)", color: "#a78bfa" },
-    { id: "gpuTemp", label: "Temperatura GPU", color: "#f472b6" },
-    { id: "batPct", label: "Nivel de batería (%)", color: "#34d399" }
+    { id: "cpuTemp", label: "Temperatura CPU", color: "#0AA995" },
+    { id: "cpuLoad", label: "Carga CPU (%)", color: "#138B98" },
+    { id: "ramUsed", label: "RAM usada (MB)", color: "#477CA4" },
+    { id: "gpuTemp", label: "Temperatura GPU", color: "#D35294" },
+    { id: "batPct", label: "Nivel de batería (%)", color: "#168B70" }
   ];
   const RANGES = [
     { s: 60, label: "1 min" }, { s: 300, label: "5 min" },
@@ -26,7 +27,7 @@
   let data = $derived(isTemp && unit === "F" ? raw.map((v) => (isNil(v) ? null : (v * 9) / 5 + 32)) : raw);
   let times = $derived(timesOf(range));
   let u = $derived(isTemp ? unitSym(unit) : metric === "ramUsed" ? "MB" : "%");
-  let color = $derived((METRICS.find((m) => m.id === metric) || {}).color || "#22d3ee");
+  let color = $derived((METRICS.find((m) => m.id === metric) || {}).color || "#0AA995");
   let warn = $derived(metric === "cpuLoad" ? 80 : metric === "cpuTemp" ? toUnit(app.cfg.cpuWarnTemp, unit)
     : metric === "gpuTemp" ? toUnit(app.cfg.gpuWarnTemp, unit) : null);
   let crit = $derived(metric === "cpuLoad" ? 95 : metric === "cpuTemp" ? toUnit(app.cfg.cpuCritTemp, unit)
@@ -53,9 +54,9 @@
     {/each}
   </div>
   <div class="toolbar" style="margin-top:10px">
-    <button id="btn-csv" class="btn" onclick={exportCsv}>⬇ Exportar CSV</button>
-    <button id="btn-log" class="btn ghost" onclick={exportSession}>💾 Guardar registro de sesión</button>
-    <button id="btn-clear-hist" class="btn ghost" onclick={clear}>🗑 Limpiar</button>
+    <button id="btn-csv" class="btn" onclick={exportCsv}><Icon name="download" size={14} /> Exportar CSV</button>
+    <button id="btn-log" class="btn ghost" onclick={exportSession}><Icon name="save" size={14} /> Guardar registro de sesión</button>
+    <button id="btn-clear-hist" class="btn ghost" onclick={clear}><Icon name="trash" size={14} /> Limpiar</button>
   </div>
 </Card>
 

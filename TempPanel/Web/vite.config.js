@@ -38,6 +38,13 @@ function classicScript() {
       });
       if (moved.length) out = out.replace("</body>", moved.join("\n") + "\n</body>");
       return out;
+    },
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "assets/EXO-OFL.txt",
+        source: readFileSync(new URL("./src/fonts/EXO-OFL.txt", import.meta.url))
+      });
     }
   };
 }

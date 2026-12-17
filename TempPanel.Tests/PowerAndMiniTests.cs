@@ -173,12 +173,12 @@ public sealed class MiniMetricsTests
     public void Colors_Follow_Temperature_And_Battery_Thresholds()
     {
         var s = MakeSnap();
-        Assert.Equal("#22D3EE", MiniMetrics.ColorFor("cpu_temp", s, Cfg())); // 80 < 85: normal
-        s.Cpu.PackageTemp = 86; Assert.Equal("#FBBF24", MiniMetrics.ColorFor("cpu_temp", s, Cfg()));
-        s.Cpu.PackageTemp = 96; Assert.Equal("#F87171", MiniMetrics.ColorFor("cpu_temp", s, Cfg()));
-        s.Battery.Percent = 10; Assert.Equal("#F87171", MiniMetrics.ColorFor("battery", s, Cfg()));
-        s.Battery.Percent = 25; Assert.Equal("#FBBF24", MiniMetrics.ColorFor("battery", s, Cfg()));
-        s.Battery.Percent = 80; Assert.Equal("#34D399", MiniMetrics.ColorFor("battery", s, Cfg()));
+        Assert.Equal("#078F80", MiniMetrics.ColorFor("cpu_temp", s, Cfg())); // 80 < 85: normal
+        s.Cpu.PackageTemp = 86; Assert.Equal("#A66512", MiniMetrics.ColorFor("cpu_temp", s, Cfg()));
+        s.Cpu.PackageTemp = 96; Assert.Equal("#B83D50", MiniMetrics.ColorFor("cpu_temp", s, Cfg()));
+        s.Battery.Percent = 10; Assert.Equal("#B83D50", MiniMetrics.ColorFor("battery", s, Cfg()));
+        s.Battery.Percent = 25; Assert.Equal("#A66512", MiniMetrics.ColorFor("battery", s, Cfg()));
+        s.Battery.Percent = 80; Assert.Equal("#168B70", MiniMetrics.ColorFor("battery", s, Cfg()));
     }
 
     [Fact]

@@ -6,15 +6,16 @@
   import { traceSmooth, segments, timeLabel } from "../lib/chart.js";
 
   let {
-    values = [], times = [], unit = "", color = "#22d3ee", warn = null, crit = null,
+    values = [], times = [], unit = "", color = "#0AA995", warn = null, crit = null,
     height = 180, animate = true
   } = $props();
 
-  const PAD_X = 10, PAD_TOP = 10, PAD_BOTTOM = 12;
+  const PAD_X = 44, PAD_TOP = 12, PAD_BOTTOM = 27;
 
   let wrap = $state(null), canvas = $state(null);
   let w = $state(0), h = $state(0);
   let hover = $state(-1), pin = $state(-1);
+  let keyboardActive = $state(false);
   let shown = $state(1);
 
   function scaleOf(vals, width, hgt) {
@@ -42,7 +43,29 @@
     if (pin < 0 || !geo || !values || !values.length) return null;
     const v = values[pin];
     if (v === null || v === undefined) return null;
-    return { x: geo.X(pin), y: geo.Y(v), text: `📌 ${timeLabel(times[pin])} · ${Number(v).toFixed(1)} ${unit}` };
+    return { x: geo.X(pin), y: geo.Y(v), text: `Fijado · ${timeLabel(times[pin])} · ${Number(v).toFixed(1)} ${unit}` };
+  });
+
+  let latestText = $derived.by(() => {
+    for (let i = (values?.length || 0) - 1; i >= 0; i--) {
+      const v = values[i];
+      if (v !== null && v !== undefined) {
+        const time = timeLabel(times[i]);
+        return `${Number(v).toFixed(1)} ${unit}${time ? ` a las ${time}` : ""}`;
+      }
+    }
+    return "sin lectura disponible";
+  });
+
+  let announcement = $derived.by(() => {
+    const i = pin >= 0 ? pin : keyboardActive ? hover : -1;
+    if (i < 0 || i >= (values?.length || 0)) return "";
+    const time = timeLabel(times[i]);
+    const stamp = time ? `${time} · ` : "";
+    const v = values[i];
+    return v === null || v === undefined
+      ? `${stamp}sin lectura disponible`
+      : `${stamp}${Number(v).toFixed(1)} ${unit}`;
   });
 
   function resize() {
@@ -88,34 +111,60 @@
     ctx.clearRect(0, 0, w, h);
 
     const g = scaleOf(values, w, h);
-    const col = color || "#22d3ee";
+    const col = color || "#0AA995";
 
     // Rejilla sutil (también en el estado vacío: la gráfica nunca parece rota)
-    ctx.strokeStyle = "rgba(148,163,184,.10)";
+    ctx.strokeStyle = "rgba(14,105,104,.14)";
     ctx.lineWidth = 1;
-    for (let k = 1; k <= 3; k++) {
-      const gy = PAD_TOP + (h - PAD_TOP - PAD_BOTTOM) * k / 4;
+    for (let k = 0; k <= 3; k++) {
+      const gy = PAD_TOP + (h - PAD_TOP - PAD_BOTTOM) * k / 3;
       ctx.beginPath(); ctx.moveTo(PAD_X, gy); ctx.lineTo(w - PAD_X, gy); ctx.stroke();
     }
 
     if (!g) {
-      ctx.strokeStyle = "rgba(148,163,184,.20)";
+      ctx.strokeStyle = "rgba(14,105,104,.24)";
       ctx.setLineDash([4, 7]);
       ctx.beginPath(); ctx.moveTo(PAD_X, h / 2); ctx.lineTo(w - PAD_X, h / 2); ctx.stroke();
       ctx.setLineDash([]);
       ctx.textAlign = "center";
-      ctx.fillStyle = "#9fb2d4";
-      ctx.font = '12.5px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "#315E63";
+      ctx.font = '12px "Segoe UI", system-ui, sans-serif';
       ctx.fillText("Recopilando lecturas reales…", w / 2, h / 2 - 4);
-      ctx.fillStyle = "#667c9f";
-      ctx.font = '10.5px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("Sin datos ficticios: esperando al sensor", w / 2, h / 2 + 14);
+      ctx.fillStyle = "#527579";
+      ctx.font = '10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("La serie aparecerá cuando el sensor publique dos lecturas", w / 2, h / 2 + 14);
       ctx.textAlign = "start";
       return;
     }
 
+    // Ejes del registro: escala real del rango visible y horas locales observadas.
+    ctx.fillStyle = "#527579";
+    ctx.font = '9px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let k = 0; k <= 3; k++) {
+      const value = g.max - ((g.max - g.min) * k) / 3;
+      const y = PAD_TOP + (h - PAD_TOP - PAD_BOTTOM) * k / 3;
+      ctx.fillText(value.toFixed(1), PAD_X - 7, y);
+    }
+    ctx.textBaseline = "alphabetic";
+    const mark = (t) => {
+      if (t === null || t === undefined) return "";
+      const date = t instanceof Date ? t : new Date(t);
+      return isNaN(date.getTime()) ? "" : date.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+    };
+    const middle = Math.floor(Math.max(0, times.length - 1) / 2);
+    ctx.fillStyle = "#668587";
+    ctx.textAlign = "left";
+    ctx.fillText(mark(times[0]), PAD_X, h - 6);
+    ctx.textAlign = "center";
+    ctx.fillText(mark(times[middle]), w / 2, h - 6);
+    ctx.textAlign = "right";
+    ctx.fillText(mark(times[times.length - 1]), w - PAD_X, h - 6);
+    ctx.textAlign = "start";
+
     // Umbrales informativos (discontinuos)
-    [[warn, "rgba(251,191,36,.55)"], [crit, "rgba(248,113,113,.6)"]].forEach(([t, c2]) => {
+    [[warn, "rgba(166,101,18,.55)"], [crit, "rgba(184,61,80,.55)"]].forEach(([t, c2]) => {
       if (t !== null && t !== undefined && t > g.min && t < g.max) {
         ctx.strokeStyle = c2;
         ctx.setLineDash([5, 5]);
@@ -130,25 +179,11 @@
     const series = shown >= 1 ? values : values.slice(0, n);
     const segs = segments(series, g.X, g.Y);
 
-    // Relleno degradado bajo el tramo más largo
-    const longest = segs.reduce((a, b) => (b.length > (a ? a.length : 0) ? b : a), null);
-    if (longest && longest.length >= 2) {
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, hexA(col, 0.30));
-      grad.addColorStop(1, hexA(col, 0.02));
-      ctx.beginPath(); traceSmooth(ctx, longest);
-      ctx.lineTo(longest[longest.length - 1][0], h);
-      ctx.lineTo(longest[0][0], h);
-      ctx.closePath();
-      ctx.fillStyle = grad;
-      ctx.fill();
-    }
-
-    // Halo + línea principal
+    // Trazos finos: cada hueco permanece visible y no sugiere una lectura.
     segs.forEach((seg) => {
       if (seg.length < 2) return;
       ctx.beginPath(); traceSmooth(ctx, seg);
-      ctx.strokeStyle = hexA(col, 0.22); ctx.lineWidth = 5;
+      ctx.strokeStyle = hexA(col, 0.18); ctx.lineWidth = 3.5;
       ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
     });
     segs.forEach((seg) => {
@@ -181,19 +216,20 @@
       ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2);
       ctx.strokeStyle = color2; ctx.lineWidth = 1.5; ctx.stroke();
     };
-    if (pin >= 0) guide(pin, "rgba(34,211,238,.85)", false);
-    if (hover >= 0 && hover !== pin) guide(hover, "rgba(255,255,255,.45)", true);
+    if (pin >= 0) guide(pin, "rgba(7,143,128,.9)", false);
+    if (hover >= 0 && hover !== pin) guide(hover, "rgba(8,91,87,.45)", true);
   }
 
   function onMove(e) {
     if (!wrap || !values || values.length < 2) return;
+    keyboardActive = false;
     const r = wrap.getBoundingClientRect();
     const x = e.clientX - r.left;
     const i = Math.round(((x - PAD_X) / Math.max(1, r.width - 2 * PAD_X)) * (values.length - 1));
     hover = Math.max(0, Math.min(values.length - 1, i));
   }
-  function onLeave() { hover = -1; }
-  function onClick() { if (hover >= 0) pin = pin === hover ? -1 : hover; }
+  function onLeave() { hover = -1; keyboardActive = false; }
+  function onClick() { if (hover >= 0) { pin = pin === hover ? -1 : hover; keyboardActive = false; } }
   function onDblClick() { pin = -1; }
 
   // Accesible con teclado: ← → mueven la guía, Intro fija el punto, Esc lo quita.
@@ -203,13 +239,15 @@
     const k = e.key;
     if (k === "ArrowLeft" || k === "ArrowRight") {
       e.preventDefault();
+      keyboardActive = true;
       const base = hover < 0 ? n - 1 : hover + (k === "ArrowRight" ? 1 : -1);
       hover = Math.max(0, Math.min(n - 1, base));
     } else if (k === "Enter" || k === " ") {
       e.preventDefault();
-      if (hover >= 0) pin = pin === hover ? -1 : hover;
+      if (hover >= 0) { pin = pin === hover ? -1 : hover; keyboardActive = true; }
     } else if (k === "Escape") {
       pin = -1;
+      keyboardActive = true;
     }
   }
 </script>
@@ -217,15 +255,16 @@
 <!-- La gráfica es interactiva a propósito (guía, punto fijado y flechas del teclado). -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="chartwrap" bind:this={wrap} style="height:{height}px" role="img" tabindex="0"
-     aria-label="Gráfica de {unit || 'valores'}: pasa el ratón o usa las flechas; Intro fija un punto"
+<div class="chartwrap" bind:this={wrap} style="height:{height}px" role="group" tabindex="0"
+     aria-label="Gráfica interactiva de {unit || 'valores'}. Última lectura: {latestText}. Usa las flechas para recorrer puntos; Intro fija uno y Escape lo quita."
      onmousemove={onMove} onmouseleave={onLeave} onclick={onClick} ondblclick={onDblClick}
      onkeydown={onKey}>
-  <canvas bind:this={canvas}></canvas>
+  <canvas bind:this={canvas} aria-hidden="true"></canvas>
+  <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
   {#if tipInfo}
-    <div class="chart-tip" style="left:{tipInfo.x}px;top:{tipInfo.y}px">{tipInfo.text}</div>
+    <div class="chart-tip" aria-hidden="true" style="left:{tipInfo.x}px;top:{tipInfo.y}px">{tipInfo.text}</div>
   {/if}
   {#if pinInfo}
-    <div class="chart-pin" style="left:{pinInfo.x}px;top:{pinInfo.y}px;transform:translate(-50%,10px)">{pinInfo.text}</div>
+    <div class="chart-pin" aria-hidden="true" style="left:{pinInfo.x}px;top:{pinInfo.y}px;transform:translate(-50%,10px)">{pinInfo.text}</div>
   {/if}
 </div>

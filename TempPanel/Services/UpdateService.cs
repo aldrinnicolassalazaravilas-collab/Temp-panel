@@ -106,6 +106,7 @@ public static class UpdateService
 
     public static async Task<string?> DownloadAndLaunchAsync(string url, string tag)
     {
+        LastDownloadedPath = null;
         string? dest = null;
         try
         {
@@ -117,15 +118,16 @@ public static class UpdateService
                 $"TempPanel-Setup-{safe}-{DateTime.Now:yyyyMMdd-HHmmss}.exe");
             using var res = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
             if (!res.IsSuccessStatusCode) return null;
-            await using var net = await res.Content.ReadAsStreamAsync();
-            await using var file = File.Create(dest);
-            await net.CopyToAsync(file);
+            await using (var net = await res.Content.ReadAsStreamAsync())
+            await using (var file = File.Create(dest))
+            {
+                await net.CopyToAsync(file);
+            }
             if (new FileInfo(dest).Length < 1024 * 1024)
             {
                 Sensors.AppLogger.Error("Update download: archivo demasiado pequeño, posible descarga corrupta.");
                 return null;
             }
-            Unblock(dest);
             LastDownloadedPath = dest;
             return await LaunchWithRetriesAsync(dest) ? dest : null;
         }
@@ -150,7 +152,6 @@ public static class UpdateService
         {
             string? path = LastDownloadedPath;
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
-            Unblock(path);
             return await LaunchWithRetriesAsync(path);
         }
         catch (Exception ex)

@@ -1,7 +1,7 @@
 // Estado de la interfaz + protocolo con la app WPF (Svelte 5 runes).
 // Un único objeto reactivo `app`: cualquier componente lo lee y se refresca solo.
 import { post, onMessage } from "./bridge.js";
-import { clamp, clamp01, mixHex, num } from "./format.js";
+import { clamp, num } from "./format.js";
 
 export const TITLES = {
   resumen: "Resumen", cpu: "CPU", gpu: "GPU", ram: "Memoria RAM", bateria: "Batería",
@@ -18,7 +18,7 @@ export const app = $state({
     refreshMs: 2000, cpuWarnTemp: 85, cpuCritTemp: 95, gpuWarnTemp: 80, gpuCritTemp: 90,
     preferredCpuSensor: "auto", unit: "C", startMinimized: false, startWithWindows: false,
     glass: false, batteryEnabled: true, batteryThreshold: 80, batteryRearm: 75, batterySound: true,
-    batteryMode: "popup", batteryFull: true, version: "4.0.1", autoCheckUpdates: false, firstRun: false,
+    batteryMode: "popup", batteryFull: true, version: "5.0.1", autoCheckUpdates: false, firstRun: false,
     miniSeries: "cpu,temp,bat,ram,gpu", miniPrimary: "cpu_temp", miniSecondary: "cpu_load,fps",
     miniExpanded: false,
     batteryUnplug: true, batteryLow: true, batteryLowPct: 20,
@@ -26,7 +26,7 @@ export const app = $state({
     adaptivePerf: true, hotkeyEnabled: true, taskbarBadge: true,
     effectiveMs: 2000, perf: "normal",
     os: {
-      name: "Windows", build: 0, win11: false, accent: "#4f8cff", theme: "dark",
+      name: "Windows", build: 0, win11: false, accent: "#0A9F8D", theme: "dark",
       highContrast: false, powerSaver: false, hotkey: false, glass: false
     }
   },
@@ -42,8 +42,7 @@ export const app = $state({
   defender: null, hvciText: "",
   filter: "", sortKey: "hardware", sortDir: 1,
   history: [], toasts: [],
-  uiAlpha: 0.26,
-  aurora: { a: "#4f8cff", b: "#22d3ee", c: "#a78bfa" }
+  uiAlpha: 0.26
 });
 
 // ---------- Comandos hacia la app nativa (único lugar con el protocolo) ----------
@@ -184,10 +183,10 @@ function updateAlerts(s) {
   const gc = chk("gpuCrit", gpuT, app.cfg.gpuCritTemp);
   const gw = !gc && chk("gpuWarn", gpuT, app.cfg.gpuWarnTemp);
   let text = "", cls = "";
-  if (cc) { text = `⚠ CPU a ${d(cpuT)} (umbral crítico ${d(app.cfg.cpuCritTemp)})`; cls = "crit"; }
-  else if (gc) { text = `⚠ GPU a ${d(gpuT)} (umbral crítico ${d(app.cfg.gpuCritTemp)})`; cls = "crit"; }
-  else if (cw) { text = `⚠ CPU a ${d(cpuT)} (aviso ${d(app.cfg.cpuWarnTemp)})`; cls = "warn"; }
-  else if (gw) { text = `⚠ GPU a ${d(gpuT)} (aviso ${d(app.cfg.gpuWarnTemp)})`; cls = "warn"; }
+  if (cc) { text = `ALERTA · CPU a ${d(cpuT)} (umbral crítico ${d(app.cfg.cpuCritTemp)})`; cls = "crit"; }
+  else if (gc) { text = `ALERTA · GPU a ${d(gpuT)} (umbral crítico ${d(app.cfg.gpuCritTemp)})`; cls = "crit"; }
+  else if (cw) { text = `AVISO · CPU a ${d(cpuT)} (aviso ${d(app.cfg.cpuWarnTemp)})`; cls = "warn"; }
+  else if (gw) { text = `AVISO · GPU a ${d(gpuT)} (aviso ${d(app.cfg.gpuWarnTemp)})`; cls = "warn"; }
   app.alertCls = cls; app.alertText = text;
   app.health = cls === "crit" ? "crit" : cls === "warn" ? "warn" : "ok";
   if (app.health !== lastHealthSent) { lastHealthSent = app.health; cmd.health(app.health); }
@@ -195,18 +194,6 @@ function updateAlerts(s) {
   const warns = (s.warnings || []).filter(Boolean);
   if (s.meta && !s.meta.isAdmin) warns.unshift("La app no se ejecuta como administrador: algunos sensores pueden no estar disponibles.");
   app.warns = warns;
-}
-
-// ---------- Fondo reactivo (decorativo, no son datos) ----------
-function updateAurora(s) {
-  const t = s.cpu?.packageTemp ?? null;
-  const heat = t == null ? 0 : clamp01((t - 62) / Math.max(1, app.cfg.cpuCritTemp - 62));
-  const charging = s.battery?.charging === true;
-  app.aurora = {
-    a: mixHex("#4f8cff", "#f87171", heat * 0.6),
-    b: mixHex("#22d3ee", "#fbbf24", heat * 0.55),
-    c: charging ? mixHex("#a78bfa", "#34d399", 0.45) : mixHex("#a78bfa", "#f472b6", heat * 0.35)
-  };
 }
 
 // ---------- Recepción de mensajes ----------
@@ -223,7 +210,6 @@ export function onSnapshot(s) {
   if (app.paused) return; // pausa: congela gráficas e historial, la lectura sigue
   pushHist(s);
   updateAlerts(s);
-  updateAurora(s);
 }
 
 function onUpdate(d) {
@@ -241,6 +227,7 @@ function onUpdate(d) {
     st.text = "Se descargó pero no se pudo abrir el instalador (quizá el antivirus lo está revisando). Espera unos segundos y pulsa Reintentar, o ábrelo a mano desde tu carpeta temporal.";
     st.showRetry = true;
   }
+  else if (d.state === "downloaderror") st.text = "No se pudo descargar el instalador. Comprueba tu conexión y vuelve a buscar actualizaciones.";
   else if (d.state === "error") st.text = "No se pudo comprobar la actualización (sin Internet o publicación incompleta).";
 }
 
@@ -268,11 +255,12 @@ export function initBridge() {
     app.conn = { cls: "err", text: "Sin puente nativo (vista previa). Ejecuta la app instalada." };
   } else {
     msgTimer = setTimeout(() => {
-      app.conn = { cls: "err", text: "Sin datos: comprueba que la app esté ejecutándose con permisos suficientes." };
+      app.conn = { cls: "err", text: "Sin respuesta del lector. Pulsa Actualizar para reintentar." };
     }, 8000);
     // v3.1.0 — latido: el nativo recarga la interfaz si deja de responder.
     // Cada 5 s; el nativo solo vigila cuando la ventana está visible.
     post({ cmd: "ping" });
+    post({ cmd: "getSnapshot" });
     setInterval(() => post({ cmd: "ping" }), 5000);
   }
   return ok;
@@ -296,7 +284,7 @@ export function syncOsTheme() {
   const os = app.cfg.os || {};
   const hc = !!os.highContrast;
   document.body.classList.toggle("hc", hc);
-  const accent = /^#[0-9a-f]{6}$/i.test(os.accent || "") ? os.accent : "#4f8cff";
+  const accent = /^#[0-9a-f]{6}$/i.test(os.accent || "") ? os.accent : "#0A9F8D";
   document.documentElement.style.setProperty("--os-accent", accent);
   document.body.dataset.perf = os.perf || app.cfg.perf || "normal";
 }
@@ -323,11 +311,16 @@ export async function copySummary() {
   const s = app.snap;
   if (!s) return;
   const d = (v, dec, u) => (v === null || v === undefined ? "no disponible" : Number(v).toFixed(dec) + " " + u);
+  const fps = s.frameRate?.framesPerSecond != null
+    ? `${Math.round(s.frameRate.framesPerSecond)} FPS`
+    : (s.frameRate?.status || "No disponible");
+  const fpsProcess = s.frameRate?.processName ? ` (${s.frameRate.processName})` : "";
   const L = [
     `TempPanel — ${s.meta?.lastReadLocal || ""}`,
     `CPU: ${s.cpu?.processorName || "?"} | Temp: ${d(s.cpu?.packageTemp, 1, "°C")} | Carga: ${d(s.cpu?.totalLoad, 1, "%")}`,
     `RAM: ${s.memory?.usedMb != null ? Math.round(s.memory.usedMb) + "/" + Math.round(s.memory.totalMb) + " MB" : "—"} (${d(s.memory?.percentUsed, 1, "%")})`,
     `GPU: ${s.gpu?.name || "?"} | Temp: ${d(s.gpu?.temp, 1, "°C")} | Carga: ${d(s.gpu?.load, 1, "%")}`,
+    `FPS: ${fps}${fpsProcess}`,
     `Batería: ${s.battery?.present && s.battery?.percent != null ? s.battery.percent.toFixed(1) + " % (" + s.battery.status + ")" : "—"}`
   ].join("\n");
   try {

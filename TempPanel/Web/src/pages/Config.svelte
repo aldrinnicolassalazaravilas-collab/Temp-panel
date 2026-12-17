@@ -2,6 +2,7 @@
   import { app, cmd, toast, saveUiPrefs, PERF_LABELS } from "../lib/state.svelte.js";
   import Card from "../components/Card.svelte";
   import Kv from "../components/Kv.svelte";
+  import Icon from "../components/Icon.svelte";
 
   // Formulario local: nada se aplica hasta pulsar su botón (igual que antes).
   let f = $state({ refresh: 2, cpuWarn: 85, cpuCrit: 95, gpuWarn: 80, gpuCrit: 90, batTh: 80, batRe: 75 });
@@ -13,23 +14,23 @@
   });
 
   const MINI_KEYS = [
-    { k: "cpu", l: "CPU", c: "#4f8cff" },
-    { k: "temp", l: "Temp", c: "#22d3ee" },
-    { k: "bat", l: "Batería", c: "#34d399" },
-    { k: "ram", l: "RAM", c: "#a78bfa" },
-    { k: "gpu", l: "GPU", c: "#f472b6" }
+    { k: "cpu", l: "CPU", c: "#86c8d3" },
+    { k: "temp", l: "Temp", c: "#df7956" },
+    { k: "bat", l: "Batería", c: "#91c8a9" },
+    { k: "ram", l: "RAM", c: "#afc1b6" },
+    { k: "gpu", l: "GPU", c: "#d49a81" }
   ];
   const MINI_METRICS = [
-    { k: "cpu_temp", l: "Temp CPU", c: "#22d3ee" },
-    { k: "cpu_load", l: "Carga CPU", c: "#4f8cff" },
-    { k: "cpu_power", l: "Potencia CPU", c: "#fbbf24" },
-    { k: "gpu_temp", l: "Temp GPU", c: "#f472b6" },
-    { k: "gpu_load", l: "Carga GPU", c: "#f472b6" },
-    { k: "fps", l: "FPS mostrados", c: "#22d3ee" },
-    { k: "ram", l: "RAM", c: "#a78bfa" },
-    { k: "battery", l: "Batería", c: "#34d399" },
-    { k: "battery_time", l: "Autonomía", c: "#34d399" },
-    { k: "session", l: "Sesión CPU", c: "#22d3ee" }
+    { k: "cpu_temp", l: "Temp CPU", c: "#df7956" },
+    { k: "cpu_load", l: "Carga CPU", c: "#86c8d3" },
+    { k: "cpu_power", l: "Potencia CPU", c: "#e7be78" },
+    { k: "gpu_temp", l: "Temp GPU", c: "#d49a81" },
+    { k: "gpu_load", l: "Carga GPU", c: "#a4c1b4" },
+    { k: "fps", l: "FPS mostrados", c: "#df7956" },
+    { k: "ram", l: "RAM", c: "#afc1b6" },
+    { k: "battery", l: "Batería", c: "#91c8a9" },
+    { k: "battery_time", l: "Autonomía", c: "#91c8a9" },
+    { k: "session", l: "Sesión CPU", c: "#86c8d3" }
   ];
   let mini = $state({ cpu: true, temp: true, bat: true, ram: true, gpu: true, expanded: false });
   let miniLayout = $state({ primary: "cpu_temp", secondary: ["cpu_load", "fps"] });
@@ -168,7 +169,7 @@
     ventiladores ni firmware.</div>
 </Card>
 
-<Card title="⬢ Batería y alimentación">
+<Card title="Batería y alimentación">
   <label class="fld"><input type="checkbox" id="cfg-bat-on" bind:checked={app.cfg.batteryEnabled}> Activar alertas de batería</label>
   <div class="group-title">Al cargar</div>
   <label class="fld"><input type="checkbox" id="cfg-bat-full" bind:checked={app.cfg.batteryFull}> Avisar al completar la carga (99 %)</label>
@@ -214,8 +215,8 @@
     WebView2 no se suspende ni se colapsa: al volver, la ventana se repinta al instante (sin pantallas
     negras). Los avisos de batería siguen funcionando.</div>
   <div class="toolbar" style="margin-top:8px">
-    <button id="btn-win-colors" class="btn ghost" onclick={() => cmd.openWindowsSettings("colors")}>🎨 Colores de Windows</button>
-    <button id="btn-win-battery" class="btn ghost" onclick={() => cmd.openWindowsSettings("battery")}>🔋 Ahorro de energía</button>
+    <button id="btn-win-colors" class="btn ghost" onclick={() => cmd.openWindowsSettings("colors")}><Icon name="palette" size={14} /> Colores de Windows</button>
+    <button id="btn-win-battery" class="btn ghost" onclick={() => cmd.openWindowsSettings("battery")}><Icon name="battery" size={14} /> Ahorro de energía</button>
   </div>
 </Card>
 
@@ -269,10 +270,10 @@
   <label class="fld"><input type="checkbox" id="mini-expanded" bind:checked={mini.expanded}
     onchange={postMini}> Abrir en tamaño ampliado (más datos y más gráfico)</label>
   <div class="toolbar" style="margin-top:6px">
-    <button id="btn-mini-open" class="btn ghost" onclick={cmd.openMini}>🗔 Abrir mini ventana</button>
+    <button id="btn-mini-open" class="btn ghost" onclick={cmd.openMini}><Icon name="mini" size={14} /> Abrir mini ventana</button>
     <button id="btn-mini-reset-pos" class="btn ghost" onclick={cmd.resetMiniPos}>Centrar de nuevo</button>
   </div>
-  <div class="muted small">La posición de la mini ventana se guarda sola. Botón ⤢ dentro de ella para
+  <div class="muted small">La posición de la mini ventana se guarda sola. Usa el control de ampliar para
     ampliar o reducir; clic derecho abre el menú para configurarla.</div>
 </Card>
 
@@ -284,18 +285,17 @@
   </label>
   <label class="fld"><input id="cfg-immersive" type="checkbox" checked={!!app.immersive}
     onchange={() => { app.immersive = !app.immersive; saveUiPrefs(); }}> Modo inmersivo al abrir (la interfaz se aparta; atajo: F)</label>
-  <div class="muted small">El fondo animado cambia de color con la temperatura del equipo y el estado de
-    la batería: es decorativo, no un dato. La transparencia real la dibuja Windows 11; con el modo
-    inmersivo las auras ganan protagonismo.</div>
+  <div class="muted small">Las líneas de referencia son decorativas y no representan mediciones. La transparencia
+    real la dibuja Windows 11; el modo inmersivo oculta los controles laterales para dar más espacio a los datos.</div>
 </Card>
 
 <Card title="Ajustes">
   <button id="btn-reset" class="btn ghost" onclick={resetAll}>Restablecer ajustes</button>
   <div class="muted small">Vuelve a los valores predeterminados.</div>
-  <button id="btn-reload-ui" class="btn ghost" style="margin-top:8px" onclick={cmd.reloadUi}>↻ Recargar interfaz</button>
+  <button id="btn-reload-ui" class="btn ghost" style="margin-top:8px" onclick={cmd.reloadUi}><Icon name="refresh" size={14} /> Recargar interfaz</button>
   <div class="muted small">Si la interfaz quedara en blanco o negra, recárgala sin cerrar la app.
     No cambia ningún ajuste ni ninguna lectura.</div>
-  <button id="btn-logs" class="btn ghost" style="margin-top:8px" onclick={cmd.openLogs}>📂 Abrir carpeta de registros</button>
+  <button id="btn-logs" class="btn ghost" style="margin-top:8px" onclick={cmd.openLogs}><Icon name="folder" size={14} /> Abrir carpeta de registros</button>
 </Card>
 
 <Card title="Permisos">
@@ -317,15 +317,15 @@
 <Card title="Versión y dependencias">
   <Kv rows={verRows} />
   <div class="toolbar" style="margin-top:8px">
-    <button id="btn-check-upd" class="btn ghost" onclick={cmd.checkUpdates}>↻ Buscar actualizaciones</button>
+    <button id="btn-check-upd" class="btn ghost" onclick={cmd.checkUpdates}><Icon name="refresh" size={14} /> Buscar actualizaciones</button>
     {#if app.update.showDl}
       <button id="btn-dl-upd" class="btn" onclick={() => {
         if (confirm(`Se descargará TempPanel ${app.update.latest} y se abrirá su instalador. ¿Continuar?`))
           cmd.downloadUpdate(app.update.url, app.update.latest);
-      }}>⬇ Descargar e instalar</button>
+      }}><Icon name="download" size={14} /> Descargar e instalar</button>
     {/if}
     {#if app.update.showRetry}
-      <button id="btn-retry-upd" class="btn" onclick={cmd.retryLaunch}>↻ Reintentar abrir instalador</button>
+      <button id="btn-retry-upd" class="btn" onclick={cmd.retryLaunch}><Icon name="refresh" size={14} /> Reintentar abrir instalador</button>
     {/if}
   </div>
   <div id="upd-status" class="muted small">{app.update.text}</div>

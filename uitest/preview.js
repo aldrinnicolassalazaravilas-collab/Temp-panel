@@ -98,13 +98,10 @@ const runtime = `<script>
 (function () {
   // Escritorio emulado (el cristal real lo dibuja Windows detrás de la ventana).
   var wall = document.createElement("style");
-  wall.textContent = "html{background:radial-gradient(1200px 800px at 15% 10%, #2b6cb0 0%, transparent 55%)," +
-    "radial-gradient(1000px 700px at 85% 20%, #7c3aed 0%, transparent 55%)," +
-    "radial-gradient(900px 900px at 60% 100%, #0ea5e9 0%, transparent 50%)," +
-    "linear-gradient(135deg, #101828 0%, #1b2437 40%, #0b1220 100%) fixed}";
+  wall.textContent = "html{background:#071724 fixed}";
   document.head.appendChild(wall);
 
-  var cfg = { refreshMs: 1000, glass: true, version: "3.1.0", firstRun: false, unit: "C",
+  var cfg = { refreshMs: 1000, glass: true, version: "5.0.0", firstRun: false, unit: "C",
     cpuWarnTemp: 85, cpuCritTemp: 95, gpuWarnTemp: 80, gpuCritTemp: 90,
     miniSeries: "cpu,temp,bat,ram,gpu", miniPrimary: "cpu_temp", miniSecondary: "cpu_load,battery",
     batteryUnplug: true, batteryLow: true, batteryLowPct: 20,
@@ -112,7 +109,7 @@ const runtime = `<script>
     batteryEnabled: true, batteryThreshold: 80, batteryRearm: 75, batterySound: true,
     batteryMode: "popup", batteryFull: true, startMinimized: false, startWithWindows: false,
     adaptivePerf: true, hotkeyEnabled: true, taskbarBadge: true, effectiveMs: 1000, perf: "normal",
-    os: { name: "Windows 11 25H2", build: 26200, win11: true, accent: "#4f8cff", theme: "dark",
+    os: { name: "Windows 11 25H2", build: 26200, win11: true, accent: "#86c8d3", theme: "dark",
           highContrast: false, powerSaver: false, hotkey: true, glass: true } };
   var samples = ${JSON.stringify(samples)};
   var i = 0;
@@ -138,7 +135,7 @@ const runtime = `<script>
 
   var note = document.createElement("div");
   note.style.cssText = "position:fixed;left:14px;bottom:12px;z-index:200;font:12px 'Segoe UI',sans-serif;" +
-    "color:#cfe3ff;background:rgba(8,13,24,.86);border:1px dashed rgba(34,211,238,.55);border-radius:10px;" +
+    "color:#eee9de;background:#0b202b;border:1px solid #39515c;border-left:2px solid #df7956;border-radius:2px;" +
     "padding:7px 12px;max-width:62ch;line-height:1.45";
   note.textContent = ${JSON.stringify(
     "Vista previa (no es la app instalada) · fuente de datos: " +

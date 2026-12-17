@@ -15,7 +15,7 @@
   let trendTxt = $derived.by(() => {
     if (!b) return "Reuniendo datos…";
     if (b.held && b.heldMinutes != null) return `Sin cambios ${Math.round(b.heldMinutes)} min`;
-    if (b.trendPctPerHour != null) return `${b.trendPctPerHour > 0 ? "▲ +" : "▼ "}${b.trendPctPerHour.toFixed(2)} %/h`;
+    if (b.trendPctPerHour != null) return `${b.trendPctPerHour > 0 ? "sube +" : "baja "}${b.trendPctPerHour.toFixed(2)} %/h`;
     return "Reuniendo datos…";
   });
 
@@ -77,7 +77,7 @@
   </Card>
 
   <Card title="Carga en tiempo real">
-    <Chart values={vals} times={times} unit="%" color="#34d399" height={200} />
+    <Chart values={vals} times={times} unit="%" color="#168B70" height={200} />
     <Stats values={vals} unit="%" />
   </Card>
 {:else}
@@ -88,7 +88,7 @@
   /* Flujo animado mientras la batería carga de verdad (decorativo). */
   .flow {
     height: 8px; margin: -4px 0 10px; border-radius: 99px;
-    background: linear-gradient(90deg, transparent, #34d399, transparent);
+    background: linear-gradient(90deg, transparent, #168B70, transparent);
     background-size: 200% 100%;
     animation: flow 1.6s linear infinite;
   }

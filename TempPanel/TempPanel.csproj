@@ -12,10 +12,10 @@
     <AssemblyCompany>TempPanel</AssemblyCompany>
     <AssemblyProduct>TempPanel</AssemblyProduct>
     <AssemblyDescription>Monitor de hardware en tiempo real</AssemblyDescription>
-    <AssemblyVersion>4.0.1.0</AssemblyVersion>
-    <FileVersion>4.0.1.0</FileVersion>
-    <Version>4.0.1</Version>
-    <!-- ProductVersion limpia (4.0.0): el hash de git no aporta nada al usuario
+      <AssemblyVersion>5.0.1.0</AssemblyVersion>
+      <FileVersion>5.0.1.0</FileVersion>
+      <Version>5.0.1</Version>
+    <!-- ProductVersion limpia (5.0.1): el hash de git no aporta nada al usuario
          y en una build con cambios sin commitear apuntaría al commit anterior. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Copyright>Copyright © 2026 TempPanel</Copyright>
@@ -43,6 +43,8 @@
     <!-- Frontend embebido: se copia junto al exe -->
     <Content Include="Frontend\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
     <!-- PresentMon local para medir frames presentados sin conexión de red. -->
     <Content Include="Tools\PresentMon-2.6.0-x64.exe">
@@ -57,6 +59,18 @@
     </Content>
     <!-- Utillaje de desarrollo: nunca se distribuye con la app. -->
     <Content Remove="Frontend\_preview.html" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Native\target\**" />
+    <Content Include="Native\target\x86_64-pc-windows-msvc\release\temppanel_core.dll"
+             Condition="Exists('Native\target\x86_64-pc-windows-msvc\release\temppanel_core.dll')">
+      <Link>temppanel_core.dll</Link>
+      <TargetPath>temppanel_core.dll</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
   </ItemGroup>
 
 </Project>
