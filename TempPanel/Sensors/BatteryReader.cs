@@ -39,7 +39,7 @@ public static class BatteryReader
     public static double? PercentFrom(double? remainingMwh, double? fullMwh)
     {
         if (remainingMwh is not double r || fullMwh is not double f) return null;
-        if (f <= 0 || r < 0 || double.IsNaN(r) || double.IsNaN(f)) return null;
+        if (f <= 0 || r < 0 || !double.IsFinite(r) || !double.IsFinite(f)) return null;
         double pct = r / f * 100.0;
         if (double.IsNaN(pct) || double.IsInfinity(pct)) return null;
         return Math.Round(Math.Min(100.0, pct), 1);
@@ -58,11 +58,12 @@ public static class BatteryReader
     {
         if (!present) return "Sin batería";
         if (percent is null) return "Desconocido";
-        if (powerOnline != true) return "Descargando";
+        if (powerOnline == false) return "Descargando";
+        if (powerOnline is null) return "Desconocido";
         if (percent >= 99.5) return "Cargada (en red)";
         if (held && charging == true) return "Cargando · retenida por el equipo";
         if (charging == true) return "Cargando";
-        return "Conectada · sin cargar";
+        return charging == false ? "Conectada · sin cargar" : "Conectada · estado desconocido";
     }
 
     /// <summary>
@@ -131,11 +132,13 @@ public static class BatteryReader
                 if (bs.HasValue)
                 {
                     // 2 = red sin cargar, 3 = cargada, 6..9 = cargando*; == 1 descargando
-                    if (s.PowerOnline is null) s.PowerOnline = bs is 2 or 3 or 6 or 7 or 8 or 9;
-                    if (s.Charging is null) s.Charging = bs is 6 or 7 or 8 or 9 or 3;
+                    if (s.PowerOnline is null)
+                        s.PowerOnline = bs switch { 1 => false, 2 or 3 or 6 or 7 or 8 or 9 => true, _ => null };
+                    if (s.Charging is null)
+                        s.Charging = bs switch { 6 or 7 or 8 or 9 => true, 1 or 2 or 3 => false, _ => null };
                 }
                 double? est = ToDouble(mo["EstimatedChargeRemaining"]);
-                if (est.HasValue && s.Percent is null)
+                if (est is >= 0 and <= 100 && s.Percent is null)
                 {
                     s.Percent = Math.Round(est.Value, 1);
                     s.PercentSource = "Win32_Battery (entero)";
@@ -160,7 +163,12 @@ public static class BatteryReader
                     s.PercentSource = "PowerStatus (Windows)";
                 }
                 s.Charging ??= (ps.BatteryChargeStatus & System.Windows.Forms.BatteryChargeStatus.Charging) != 0;
-                s.PowerOnline ??= ps.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
+                s.PowerOnline ??= ps.PowerLineStatus switch
+                {
+                    System.Windows.Forms.PowerLineStatus.Online => true,
+                    System.Windows.Forms.PowerLineStatus.Offline => false,
+                    _ => null
+                };
                 if (s.RuntimeMinutes is null && ps.BatteryLifeRemaining > 0)
                     s.RuntimeMinutes = SanitizeRuntime(ps.BatteryLifeRemaining / 60.0);
             }
