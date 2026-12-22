@@ -35,6 +35,11 @@ public sealed class BatterySample
 /// </summary>
 public static class BatteryReader
 {
+    private static readonly object CapacityLock = new();
+    private static double? _cachedFullMwh, _cachedDesignMwh;
+    private static DateTime _nextCapacityReadUtc;
+    private static string? _cachedBatteryInstance;
+
     /// <summary>% con un decimal a partir de capacidades reales (mWh); null si faltan.</summary>
     public static double? PercentFrom(double? remainingMwh, double? fullMwh)
     {
@@ -83,6 +88,7 @@ public static class BatteryReader
     public static BatterySample Read()
     {
         var s = new BatterySample();
+        string? batteryInstance = null;
 
         // --- 1) root\wmi: estado real de carga y medidas del firmware ---
         // Se usa SELECT * a propósito: cada controlador ACPI publica un juego de
@@ -92,31 +98,53 @@ public static class BatteryReader
         ReadFirst(@"root\wmi", "SELECT * FROM BatteryStatus", "BatteryStatus", mo =>
         {
             s.Present = true;
+            try { batteryInstance = mo["InstanceName"]?.ToString(); } catch { }
             var charging = ToBool(mo["Charging"]);
             var discharging = ToBool(mo["Discharging"]);
             if (charging.HasValue) s.Charging = charging;
             else if (discharging == true) s.Charging = false;
             s.PowerOnline = ToBool(mo["PowerOnline"]);
-            s.RemainingMwh = ToMilliRounded(mo["RemainingCapacity"]);
+            s.RemainingMwh = ToMilliCapacity(mo["RemainingCapacity"]);
             var v = ToDouble(mo["Voltage"]);
-            if (v.HasValue && v.Value > 0) s.VoltageV = Math.Round(v.Value / 1000.0, 2);
+            if (v.HasValue && v.Value > 0) s.VoltageV = v.Value / 1000.0;
             var cr = ToDouble(mo["ChargeRate"]);
-            if (cr.HasValue && cr.Value > 0) s.ChargeRateW = Math.Round(cr.Value / 1000.0, 1);
+            if (cr.HasValue && cr.Value > 0) s.ChargeRateW = cr.Value / 1000.0;
             var dr = ToDouble(mo["DischargeRate"]);
-            if (dr.HasValue && dr.Value > 0) s.DischargeRateW = Math.Round(dr.Value / 1000.0, 1);
+            if (dr.HasValue && dr.Value > 0) s.DischargeRateW = dr.Value / 1000.0;
         });
 
-        ReadFirst(@"root\wmi", "SELECT * FROM BatteryFullChargedCapacity", "BatteryFullChargedCapacity", mo =>
+        // Las capacidades cambian lentamente. Evita dos consultas WMI en cada
+        // instantánea; se reintentan pronto si el controlador no respondió.
+        lock (CapacityLock)
         {
-            var full = ToDouble(mo["FullChargedCapacity"]);
-            if (full.HasValue && full.Value > 0) s.FullChargeMwh = Math.Round(full.Value, 0);
-        });
-
-        ReadFirst(@"root\wmi", "SELECT * FROM BatteryStaticData", "BatteryStaticData", mo =>
-        {
-            var d = ToDouble(mo["DesignedCapacity"]);
-            if (d.HasValue && d.Value > 0) s.DesignMwh = Math.Round(d.Value, 0);
-        });
+            if (batteryInstance == null || !string.Equals(batteryInstance, _cachedBatteryInstance, StringComparison.OrdinalIgnoreCase))
+            {
+                _cachedFullMwh = null;
+                _cachedDesignMwh = null;
+                _nextCapacityReadUtc = DateTime.MinValue;
+                _cachedBatteryInstance = batteryInstance;
+            }
+            if (DateTime.UtcNow >= _nextCapacityReadUtc)
+            {
+                double? full = null, design = null;
+                ReadFirst(@"root\wmi", "SELECT * FROM BatteryFullChargedCapacity", "BatteryFullChargedCapacity", mo =>
+                {
+                    var value = ToDouble(mo["FullChargedCapacity"]);
+                    if (value is > 0) full = value;
+                });
+                ReadFirst(@"root\wmi", "SELECT * FROM BatteryStaticData", "BatteryStaticData", mo =>
+                {
+                    var value = ToDouble(mo["DesignedCapacity"]);
+                    if (value is > 0) design = value;
+                });
+                // Si la consulta falla, no conservar una capacidad anterior.
+                _cachedFullMwh = full;
+                _cachedDesignMwh = design;
+                _nextCapacityReadUtc = DateTime.UtcNow.AddSeconds(full.HasValue && design.HasValue ? 60 : 30);
+            }
+            s.FullChargeMwh = _cachedFullMwh;
+            s.DesignMwh = _cachedDesignMwh;
+        }
 
         // --- 2) win32_battery: respaldo + autonomía (con filtro de centinelas) ---
         try
@@ -214,7 +242,7 @@ public static class BatteryReader
         try
         {
             double d = Convert.ToDouble(o);
-            return double.IsNaN(d) || double.IsInfinity(d) ? null : d;
+            return !double.IsFinite(d) || d == uint.MaxValue ? null : d;
         }
         catch { return null; }
     }
@@ -231,11 +259,11 @@ public static class BatteryReader
         try { return Convert.ToBoolean(o); } catch { return null; }
     }
 
-    /// <summary>mWh con redondeo a 0 decimales (capacidades del firmware).</summary>
-    private static double? ToMilliRounded(object? o)
+    /// <summary>Capacidad medida en mWh sin redondeos intermedios.</summary>
+    private static double? ToMilliCapacity(object? o)
     {
         var v = ToDouble(o);
-        return v.HasValue && v.Value >= 0 ? Math.Round(v.Value, 0) : null;
+        return v.HasValue && v.Value >= 0 ? v : null;
     }
 }
 
@@ -247,32 +275,49 @@ public static class BatteryReader
 /// </summary>
 public sealed class BatteryTrend
 {
-    private readonly List<(DateTime T, double Pct)> _pts = new();
+    private readonly Queue<(DateTime T, double Pct)> _pts = new();
+    private bool? _lastPowerState;
+    private DateTime? _lastTime;
     public double? PctPerHour { get; private set; }
     public bool Held { get; private set; }
     public double? HeldMinutes { get; private set; }
-
-    /// <summary>Ventana máxima de observación (30 min).</summary>
     public const double WindowMinutes = 30.0;
 
-    public void Add(DateTime t, double? percent, bool plugged)
+    public void Add(DateTime t, double? percent, bool? plugged)
     {
-        if (percent.HasValue) _pts.Add((t, percent.Value));
+        // El cambio de alimentación o del reloj invalida la tendencia anterior.
+        if ((_lastTime.HasValue && t < _lastTime.Value) || plugged != _lastPowerState)
+            _pts.Clear();
+        _lastTime = t;
+        _lastPowerState = plugged;
+        if (percent is double p && double.IsFinite(p) && p >= 0 && p <= 100)
+            _pts.Enqueue((t, p));
         var cutoff = t.AddMinutes(-WindowMinutes);
-        _pts.RemoveAll(p => p.T < cutoff);
-
+        while (_pts.Count > 0 && _pts.Peek().T < cutoff) _pts.Dequeue();
         PctPerHour = null;
         Held = false;
         HeldMinutes = null;
         if (_pts.Count < 2) return;
-
-        var first = _pts[0];
-        var last = _pts[^1];
+        var first = _pts.Peek();
+        var last = _pts.Last();
         double spanMin = (last.T - first.T).TotalMinutes;
-        if (spanMin < 5) return; // ventana mínima para un dato honesto
+        if (spanMin < 5) return;
 
-        PctPerHour = Math.Round((last.Pct - first.Pct) / (spanMin / 60.0), 2);
-        if (plugged && spanMin >= 10 && Math.Abs(last.Pct - first.Pct) < 0.1)
+        // Ajuste lineal sobre todas las muestras: evita que solo dos lecturas
+        // redondeadas determinen la tendencia de media hora.
+        double sumX = 0, sumY = 0, sumXX = 0, sumXY = 0;
+        double minimum = double.PositiveInfinity, maximum = double.NegativeInfinity;
+        foreach (var point in _pts)
+        {
+            double x = (point.T - first.T).TotalHours;
+            sumX += x; sumY += point.Pct; sumXX += x * x; sumXY += x * point.Pct;
+            minimum = Math.Min(minimum, point.Pct);
+            maximum = Math.Max(maximum, point.Pct);
+        }
+        double denominator = _pts.Count * sumXX - sumX * sumX;
+        if (denominator > 0)
+            PctPerHour = Math.Round((_pts.Count * sumXY - sumX * sumY) / denominator, 2);
+        if (plugged == true && spanMin >= 10 && maximum - minimum < 0.1)
         {
             Held = true;
             HeldMinutes = Math.Round(spanMin, 0);
