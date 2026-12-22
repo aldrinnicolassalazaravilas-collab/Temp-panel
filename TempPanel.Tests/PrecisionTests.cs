@@ -33,6 +33,15 @@ public sealed class BatteryReaderTests
         Assert.Null(BatteryReader.PercentFrom(rem, full));
     }
 
+    [Theory]
+    [InlineData(double.PositiveInfinity, 52800.0)]
+    [InlineData(42090.0, double.PositiveInfinity)]
+    [InlineData(double.NaN, 52800.0)]
+    public void Percent_From_Nonfinite_Capacities_Is_Unknown(double remaining, double full)
+    {
+        Assert.Null(BatteryReader.PercentFrom(remaining, full));
+    }
+
     // Windows publica 71582788 (0x04444444) cuando no sabe la autonomía.
     [Theory]
     [InlineData(71582788.0)]
@@ -71,6 +80,13 @@ public sealed class BatteryReaderTests
     {
         Assert.Equal("Sin batería", BatteryReader.StatusFor(null, null, null, false, present: false));
         Assert.Equal("Desconocido", BatteryReader.StatusFor(true, null, null, false, present: true));
+    }
+
+    [Fact]
+    public void Status_Does_Not_Invent_Power_Or_Charging_State()
+    {
+        Assert.Equal("Desconocido", BatteryReader.StatusFor(null, null, 50, false, present: true));
+        Assert.Equal("Conectada · estado desconocido", BatteryReader.StatusFor(true, null, 50, false, present: true));
     }
 
     // Varios EC publican la misma potencia en ChargeRate y DischargeRate.

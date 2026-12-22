@@ -12,10 +12,10 @@
     <AssemblyCompany>TempPanel</AssemblyCompany>
     <AssemblyProduct>TempPanel</AssemblyProduct>
     <AssemblyDescription>Monitor de hardware en tiempo real</AssemblyDescription>
-      <AssemblyVersion>5.0.1.0</AssemblyVersion>
-      <FileVersion>5.0.1.0</FileVersion>
-      <Version>5.0.1</Version>
-    <!-- ProductVersion limpia (5.0.1): el hash de git no aporta nada al usuario
+      <AssemblyVersion>6.0.0.0</AssemblyVersion>
+      <FileVersion>6.0.0.0</FileVersion>
+      <Version>6.0.0</Version>
+    <!-- ProductVersion limpia (6.0.0): el hash de git no aporta nada al usuario
          y en una build con cambios sin commitear apuntaría al commit anterior. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Copyright>Copyright © 2026 TempPanel</Copyright>
