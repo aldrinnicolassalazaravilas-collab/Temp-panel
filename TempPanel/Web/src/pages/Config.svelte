@@ -320,17 +320,17 @@
     <button id="btn-check-upd" class="btn ghost" onclick={cmd.checkUpdates}><Icon name="refresh" size={14} /> Buscar actualizaciones</button>
     {#if app.update.showDl}
       <button id="btn-dl-upd" class="btn" onclick={() => {
-        if (confirm(`Se descargará TempPanel ${app.update.latest} y se abrirá su instalador. ¿Continuar?`))
+        if (confirm(`Se descargará TempPanel ${app.update.latest} y la aplicación se reiniciará para actualizarse. ¿Continuar?`))
           cmd.downloadUpdate(app.update.url, app.update.latest);
-      }}><Icon name="download" size={14} /> Descargar e instalar</button>
+      }}><Icon name="download" size={14} /> Actualizar ahora</button>
     {/if}
     {#if app.update.showRetry}
-      <button id="btn-retry-upd" class="btn" onclick={cmd.retryLaunch}><Icon name="refresh" size={14} /> Reintentar abrir instalador</button>
+      <button id="btn-retry-upd" class="btn" onclick={cmd.checkUpdates}><Icon name="refresh" size={14} /> Volver a buscar</button>
     {/if}
   </div>
   <div id="upd-status" class="muted small">{app.update.text}</div>
   <label class="fld"><input type="checkbox" id="cfg-auto-upd" bind:checked={app.cfg.autoCheckUpdates}
-    onchange={() => cmd.setAutoUpdates(!!app.cfg.autoCheckUpdates)}> Comprobar automáticamente al abrir
-    (usa Internet solo para esto)</label>
+    onchange={() => cmd.setAutoUpdates(!!app.cfg.autoCheckUpdates)}> Actualizar automáticamente al abrir
+    (la aplicación se reinicia cuando encuentra una versión nueva)</label>
 </Card>
 </div>

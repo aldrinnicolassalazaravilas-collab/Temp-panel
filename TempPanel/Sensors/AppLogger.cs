@@ -75,8 +75,8 @@ public sealed class AppConfig
     // Unidad de temperatura: "C" o "F"
     public string Unit { get; set; } = "C";
     public bool StartWithWindows { get; set; } = false;
-    // Actualizaciones: comprobación automática desactivada por defecto (sin red salvo permiso).
-    public bool AutoCheckUpdates { get; set; } = false;
+    // Actualizaciones automáticas; el usuario puede desactivarlas en Configuración.
+    public bool AutoCheckUpdates { get; set; } = true;
     // Bienvenida inicial: true hasta que el usuario la confirma.
     public bool FirstRun { get; set; } = true;
     // Mini ventana: series visibles en el minigráfico ("cpu,temp,bat,ram,gpu"),

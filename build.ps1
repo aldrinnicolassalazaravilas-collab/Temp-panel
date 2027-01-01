@@ -1,11 +1,11 @@
-# Build and package the local TempPanel 5.0.1 release.
+﻿# Build and package the local TempPanel 6.0.0 release.
 # Usage: powershell -ExecutionPolicy Bypass -File C:\tempanel\build.ps1
 
 $ErrorActionPreference = "Stop"
 $proj = "C:\tempanel\TempPanel\TempPanel.csproj"
 $webDir = "C:\tempanel\TempPanel\Web"
 $nativeDir = "C:\tempanel\TempPanel\Native"
-$publishDir = "C:\tempanel\publish\v5.0.1"
+$publishDir = "C:\tempanel\publish\v6.0.0"
 $dotnet = "C:\Program Files\dotnet\dotnet.exe"
 $cargoCommand = Get-Command cargo.exe -ErrorAction SilentlyContinue
 $cargoPath = if ($cargoCommand) { $cargoCommand.Source } else { Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe" }
@@ -57,10 +57,17 @@ $presentMon = Join-Path $publishDir "Tools\PresentMon-2.6.0-x64.exe"
 if (!(Test-Path $exe)) { throw "Published executable missing: $exe" }
 if (!(Test-Path $presentMon)) { throw "PresentMon missing from publish output: $presentMon" }
 
-Write-Host "== Building the v5.0.1 installer ==" -ForegroundColor Cyan
+# Package only files managed by the updater; user data and the uninstaller stay outside it.
+$package = "C:\tempanel\dist\TempPanel-Update-x64-v6.0.0.zip"
+New-Item -ItemType Directory -Force -Path (Split-Path $package) | Out-Null
+$payload = @((Join-Path $publishDir "TempPanel.exe"), (Join-Path $publishDir "Frontend"), (Join-Path $publishDir "Tools"))
+if (Test-Path (Join-Path $publishDir "temppanel_core.dll")) { $payload += (Join-Path $publishDir "temppanel_core.dll") }
+Compress-Archive -Path $payload -DestinationPath $package -Force
+
+Write-Host "== Building the v6.0.0 installer ==" -ForegroundColor Cyan
 & $iscc "/DPublishDir=$publishDir" $setup
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
 
 Write-Host "Release ready:" -ForegroundColor Green
 Write-Host $exe
-Write-Host "C:\tempanel\dist\TempPanel-Setup-x64-v5.0.1.exe"
+Write-Host "C:\tempanel\dist\TempPanel-Setup-x64-v6.0.0.exe"

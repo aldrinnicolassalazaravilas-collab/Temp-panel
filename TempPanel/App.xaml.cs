@@ -32,6 +32,13 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (e.Args.Length > 0 && e.Args[0] == "--apply-update")
+        {
+            UpdateApplier.Apply(e.Args);
+            Shutdown();
+            return;
+        }
+
         AppDomain.CurrentDomain.UnhandledException += (_, ex) =>
             AppLogger.Error("UnhandledException: " + ex.ExceptionObject);
         DispatcherUnhandledException += (_, ex) =>

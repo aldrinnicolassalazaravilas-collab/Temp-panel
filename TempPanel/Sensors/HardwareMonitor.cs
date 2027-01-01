@@ -19,6 +19,8 @@ public sealed class HardwareMonitor : IDisposable
 
     // RAM vía PerformanceCounter (más fiable que LHM en portátiles)
     private PerformanceCounter? _availMbCounter;
+    private double? _totalRamMb;
+    private DateTime _nextRamQueryUtc;
 
     // Datos del equipo que no cambian: se consultan una sola vez.
     private static int? _coresPhysical;
@@ -462,7 +464,12 @@ public sealed class HardwareMonitor : IDisposable
     private MemoryData ReadMemory()
     {
         var mem = new MemoryData();
-        double? totalMb = GetTotalRamMb();
+        if (!_totalRamMb.HasValue && DateTime.UtcNow >= _nextRamQueryUtc)
+        {
+            _totalRamMb = GetTotalRamMb();
+            _nextRamQueryUtc = DateTime.UtcNow.AddMinutes(1);
+        }
+        double? totalMb = _totalRamMb;
         double? availMb = null;
         bool viaPerf = false;
         try
@@ -491,10 +498,10 @@ public sealed class HardwareMonitor : IDisposable
         }
 
         mem.TotalMb = totalMb.HasValue ? Math.Round(totalMb.Value, 0) : null;
-        if (totalMb.HasValue && availMb.HasValue)
+        if (totalMb is > 0 && availMb is >= 0 && double.IsFinite(availMb.Value) && availMb.Value <= totalMb.Value)
         {
-            double avail = Math.Max(0, availMb.Value);
-            double used = Math.Max(0, totalMb.Value - avail);
+            double avail = availMb.Value;
+            double used = totalMb.Value - avail;
             mem.AvailableMb = Math.Round(avail, 0);
             mem.UsedMb = Math.Round(used, 0);
             mem.PercentUsed = Math.Round(used / totalMb.Value * 100, 1);
@@ -599,8 +606,7 @@ public sealed class HardwareMonitor : IDisposable
             BatteryReader.CoherentRates(bat.Charging, bat.ChargeRateW, bat.DischargeRateW);
 
         // Tendencia medida sobre lo observado en esta sesión (no predice).
-        bool plugged = bat.PowerLine == "Conectado a la red";
-        _batTrend.Add(DateTime.Now, bat.Percent, plugged);
+        _batTrend.Add(DateTime.UtcNow, bat.Percent, sample.PowerOnline);
         bat.TrendPctPerHour = _batTrend.PctPerHour;
         bat.Held = _batTrend.Held;
         bat.HeldMinutes = _batTrend.HeldMinutes;
@@ -1027,15 +1033,7 @@ public sealed class HardwareMonitor : IDisposable
                 if (mo["TotalPhysicalMemory"] != null)
                     totalBytes = Convert.ToUInt64(mo["TotalPhysicalMemory"]);
             }
-            if (totalBytes > 0) return Math.Round(totalBytes / 1024.0 / 1024.0, 0);
-        }
-        catch { }
-        try
-        {
-            // Fallback: GC / Environment
-            var ci = GC.GetGCMemoryInfo();
-            if (ci.TotalAvailableMemoryBytes > 0)
-                return Math.Round(ci.TotalAvailableMemoryBytes / 1024.0 / 1024.0, 0);
+            if (totalBytes > 0) return totalBytes / 1024.0 / 1024.0;
         }
         catch { }
         return null;

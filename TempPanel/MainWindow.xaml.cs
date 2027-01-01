@@ -1449,6 +1449,8 @@ public partial class MainWindow : Window
                 return;
             }
             SendUpdateStatus("available", result.Info);
+            if (!manual && _config.AutoCheckUpdates)
+                await DownloadUpdateAsync(result.Info.SetupUrl, result.Info.Tag);
         }
         catch (Exception ex)
         {
@@ -1489,8 +1491,8 @@ public partial class MainWindow : Window
             if (string.IsNullOrWhiteSpace(url)) return;
             SendUpdateStatus("downloading", null);
             string? path = await UpdateService.DownloadAndLaunchAsync(url, tag);
-            if (path == null) SendUpdateStatus(UpdateService.LastDownloadedPath == null ? "downloaderror" : "dlerror", null);
-            else ExitApp(); // el instalador ya está en marcha
+            if (path == null) SendUpdateStatus("downloaderror", null);
+            else ExitApp(); // el proceso auxiliar espera a que se cierre la app
         }
         catch (Exception ex)
         {

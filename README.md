@@ -275,3 +275,9 @@ Panel de control → Programas → TempPanel → Desinstalar. Solo borra lo suyo
 ## Limitaciones conocidas
 
 Ver `LIMITACIONES.md` y `INFORME-PRUEBAS.md`.
+
+### Actualizaciones a partir de la versión 6
+
+Las versiones 6 y posteriores pueden actualizarse desde Configuración sin ejecutar otro instalador. Con la actualización automática activada, TempPanel consulta GitHub al iniciarse, descarga el paquete `TempPanel-Update-x64-v<versión>.zip`, comprueba el resumen SHA-256 publicado por GitHub y reinicia la aplicación para aplicar los archivos. También se puede desactivar esta opción y buscar manualmente. Si falta el paquete o su resumen, no se aplica la actualización.
+
+Cada publicación debe incluir el ZIP generado por `build.ps1` además del instalador habitual. El programa conserva un respaldo de los archivos sustituidos en la carpeta temporal de actualización e intenta restaurarlos si falla una copia. Los ajustes del usuario y el desinstalador no se incluyen en el paquete. Las versiones anteriores a la 6 todavía necesitan usar su flujo de instalador para llegar a esta versión; no se puede agregar retrospectivamente un actualizador a una copia ya instalada.

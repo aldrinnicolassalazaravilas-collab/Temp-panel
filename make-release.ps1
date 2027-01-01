@@ -1,12 +1,14 @@
-# Crea el Release v5.0.1 en GitHub y sube el instalador como asset.
+﻿# Crea el Release v6.0.0 en GitHub y sube el instalador como asset.
 # Usa la credencial ya guardada en el equipo (no pide ni muestra secretos).
-# Ejecutar cuando dist\TempPanel-Setup-x64-v5.0.1.exe sea el build final.
+# Ejecutar cuando dist\TempPanel-Setup-x64-v6.0.0.exe sea el build final.
 $ErrorActionPreference = "Stop"
 
 $owner = "aldrinnicolassalazaravilas-collab"
 $repo = "Temp-panel"
-$tag = "v5.0.1"
-$asset = "C:\tempanel\dist\TempPanel-Setup-x64-v5.0.1.exe"
+$tag = "v6.0.0"
+$asset = "C:\tempanel\dist\TempPanel-Setup-x64-v6.0.0.exe"
+$updateAsset = "C:\tempanel\dist\TempPanel-Update-x64-v6.0.0.zip"
+if (-not (Test-Path $updateAsset)) { throw "FALTA paquete de actualizacion: $updateAsset" }
 
 if (-not (Test-Path $asset)) { Write-Output "FALTA asset: $asset"; exit 1 }
 
@@ -25,7 +27,7 @@ if (-not $rel) {
   Write-Output "Creando release $tag..."
   # [string] fuerza un String real: en PS 5.1 Get-Content -Raw adjunta propiedades
   # del proveedor y ConvertTo-Json serializaria {"value": ...} en vez del texto.
-  $notes = [string](Get-Content "C:\tempanel\release-notes-v5.0.1.md" -Raw -Encoding UTF8)
+  $notes = [string](Get-Content "C:\tempanel\release-notes-v6.0.0.md" -Raw -Encoding UTF8)
   $json = @{ tag_name = $tag; name = "TempPanel $tag"; draft = $false; prerelease = $false;
     body = $notes } | ConvertTo-Json
   # Enviar bytes UTF-8: con un string, PS 5.1 usa la codificación ANSI y los
@@ -35,7 +37,7 @@ if (-not $rel) {
 } else { Write-Output "Release $tag ya existe (id $($rel.id))" }
 
 # 2. Publicar el nombre versionado y el alias para versiones anteriores.
-$assetNames = @("TempPanel-Setup-x64-v5.0.1.exe", "TempPanel-Setup-x64.exe")
+$assetNames = @("TempPanel-Setup-x64-v6.0.0.exe", "TempPanel-Setup-x64.exe", "TempPanel-Update-x64-v6.0.0.zip")
 foreach ($assetName in $assetNames) {
   foreach ($a in @($rel.assets)) {
     if ($a.name -eq $assetName) {
@@ -56,7 +58,8 @@ $client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json")
 $baseNameUrl = "${uploadBase}"
 foreach ($assetName in $assetNames) {
   $upUrl = "${baseNameUrl}?name=$([uri]::EscapeDataString($assetName))"
-  $fs = [IO.File]::OpenRead($asset)
+  $uploadFile = if ($assetName -like "TempPanel-Update-*") { $updateAsset } else { $asset }
+  $fs = [IO.File]::OpenRead($uploadFile)
   $content = New-Object System.Net.Http.StreamContent($fs)
   $content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream")
   $respMsg = $client.PostAsync($upUrl, $content).Result
